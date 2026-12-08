@@ -1,0 +1,40 @@
+import type { CmConfig } from "../core/config.ts";
+import type { Diagnostic, SourceSpan } from "../core/diagnostic.ts";
+import { applySuppressions, parsePragmas } from "../core/pragma.ts";
+import { analyzeTypeScript } from "../frontends/ts/analyzer.ts";
+
+export interface LintFileInput {
+  readonly filePath: string;
+  readonly content: string;
+  readonly config: CmConfig;
+}
+
+export interface LintCodemodeInput {
+  readonly sourceName: string;
+  readonly code: string;
+  readonly config: CmConfig;
+  readonly checkEmbeddedCommand: (command: string, span: SourceSpan) => readonly Diagnostic[];
+}
+
+export function evaluateCodeFile(input: LintFileInput): readonly Diagnostic[] {
+  const pragmas = parsePragmas(input.filePath, input.content);
+  const raw = analyzeTypeScript({
+    filePath: input.filePath,
+    code: input.content,
+    mode: "file",
+    maxFileLines: input.config.maxFileLines,
+    forbidShell: input.config.codemode.forbidShell,
+  });
+  return applySuppressions(raw, pragmas);
+}
+
+export function evaluateCodeSnippet(input: LintCodemodeInput): readonly Diagnostic[] {
+  return analyzeTypeScript({
+    filePath: input.sourceName,
+    code: input.code,
+    mode: "codemode",
+    maxFileLines: input.config.maxFileLines,
+    forbidShell: input.config.codemode.forbidShell,
+    checkEmbeddedCommand: input.checkEmbeddedCommand,
+  });
+}

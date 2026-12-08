@@ -1,0 +1,171 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { HELP_TEXT, parseCliArgs } from "./cli/args.ts";
+import { renderExplainAll, renderExplainCode } from "./cli/explain.ts";
+import { runSelftest } from "./cli/selftest.ts";
+import { loadConfig } from "./core/config.ts";
+import {
+  type Diagnostic,
+  makeVerdict,
+  renderDiagnosticsAscii,
+  renderVerdictJson,
+} from "./core/diagnostic.ts";
+import { evaluateCommand, evaluateFile } from "./core/engine.ts";
+
+const CM_VERSION = "0.1.0";
+const LINT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".cm-cache"]);
+
+function computeDriverSha256(): string {
+  try {
+    const selfPath =
+      existsSync(process.execPath) && path.basename(process.execPath) !== "bun"
+        ? process.execPath
+        : import.meta.path;
+    const bytes = readFileSync(selfPath);
+    const hasher = new Bun.CryptoHasher("sha256");
+    hasher.update(bytes);
+    return hasher.digest("hex");
+  } catch {
+    return "unknown";
+  }
+}
+
+function collectLintTargets(
+  cwd: string,
+  rawPaths: readonly string[],
+):
+  | {
+      readonly ok: true;
+      readonly files: readonly string[];
+    }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    } {
+  const files: string[] = [];
+  const seen = new Set<string>();
+
+  const walk = (absPath: string): void => {
+    const st = statSync(absPath);
+    if (st.isFile()) {
+      if (LINT_EXTENSIONS.has(path.extname(absPath)) && !seen.has(absPath)) {
+        seen.add(absPath);
+        files.push(absPath);
+      }
+      return;
+    }
+    if (st.isDirectory()) {
+      const entries = readdirSync(absPath, { withFileTypes: true }).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
+      for (const entry of entries) {
+        if (entry.isDirectory() && SKIP_DIRS.has(entry.name)) continue;
+        walk(path.join(absPath, entry.name));
+      }
+    }
+  };
+
+  for (const p of rawPaths) {
+    const abs = path.resolve(cwd, p);
+    if (!existsSync(abs)) {
+      return { ok: false, error: `lint target does not exist: '${p}'` };
+    }
+    walk(abs);
+  }
+  return { ok: true, files };
+}
+
+function main(): number {
+  const parsed = parseCliArgs(process.argv.slice(2), process.cwd());
+  if (!parsed.ok) {
+    process.stderr.write(`cm: error: ${parsed.error}\n`);
+    return 3;
+  }
+
+  const action = parsed.action;
+  if (action.kind === "help") {
+    process.stdout.write(`${HELP_TEXT}\n`);
+    return 0;
+  }
+  if (action.kind === "version") {
+    process.stdout.write(`cm ${CM_VERSION}\ndriver sha256 ${computeDriverSha256()}\n`);
+    return 0;
+  }
+  if (action.kind === "selftest") {
+    const res = runSelftest();
+    process.stdout.write(`${res.output}\n`);
+    return res.ok ? 0 : 1;
+  }
+  if (action.kind === "explain") {
+    const out = action.code !== undefined ? renderExplainCode(action.code) : renderExplainAll();
+    process.stdout.write(`${out}\n`);
+    return 0;
+  }
+
+  const absDir = path.resolve(action.dir);
+  if (!existsSync(absDir)) {
+    process.stderr.write(`cm: error: directory does not exist: '${action.dir}'\n`);
+    return 3;
+  }
+
+  const cfgRes = loadConfig(absDir);
+  if (!cfgRes.ok) {
+    process.stderr.write(`cm: error: ${cfgRes.error} (${cfgRes.configPath})\n`);
+    return 3;
+  }
+
+  if (action.kind === "gate") {
+    const verdict = evaluateCommand(
+      {
+        command: action.command,
+        cwd: absDir,
+        ...(action.only !== undefined ? { only: action.only } : {}),
+        strict: action.strict,
+      },
+      cfgRes.config,
+    );
+    if (action.json) {
+      process.stdout.write(`${renderVerdictJson(verdict)}\n`);
+    } else if (verdict.diagnostics.length > 0) {
+      process.stderr.write(`${renderDiagnosticsAscii(verdict.diagnostics)}\n`);
+    }
+    return verdict.ok ? 0 : 2;
+  }
+
+  // action.kind === "lint"
+  const targets = collectLintTargets(absDir, action.paths);
+  if (!targets.ok) {
+    process.stderr.write(`cm: error: ${targets.error}\n`);
+    return 3;
+  }
+  const allDiags: Diagnostic[] = [];
+  for (const file of targets.files) {
+    const v = evaluateFile(
+      {
+        filePath: file,
+        cwd: absDir,
+        ...(action.only !== undefined ? { only: action.only } : {}),
+        strict: action.strict,
+      },
+      cfgRes.config,
+    );
+    allDiags.push(...v.diagnostics);
+  }
+  const merged = makeVerdict(allDiags);
+  if (action.json) {
+    process.stdout.write(`${renderVerdictJson(merged)}\n`);
+  } else if (merged.diagnostics.length > 0) {
+    process.stderr.write(`${renderDiagnosticsAscii(merged.diagnostics)}\n`);
+  }
+  return merged.ok ? 0 : 2;
+}
+
+try {
+  const code = main();
+  process.exit(code);
+} catch (err) {
+  const msg = err instanceof Error ? err.message : String(err);
+  process.stderr.write(`cm: internal error: ${msg}\n`);
+  process.exit(1);
+}

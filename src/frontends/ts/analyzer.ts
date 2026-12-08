@@ -1,0 +1,283 @@
+import ts from "typescript";
+import {
+  type Diagnostic,
+  formatFileRepro,
+  formatShellRepro,
+  type SourceSpan,
+} from "../../core/diagnostic.ts";
+import {
+  containsCallTo,
+  getCallCalleeName,
+  getNumericLiteralValue,
+  getScriptKind,
+  isStaticString,
+  nodeToSpan,
+  scanCommentDirectives,
+  unwrapParens,
+} from "./helpers.ts";
+
+export interface TsAnalyzeOptions {
+  readonly filePath: string;
+  readonly code: string;
+  readonly mode: "file" | "codemode";
+  readonly maxFileLines: number;
+  readonly forbidShell: boolean;
+  readonly checkEmbeddedCommand?: (command: string, span: SourceSpan) => readonly Diagnostic[];
+}
+
+const SHELL_CALL_NAMES = new Set(["bash", "exec", "execSync", "sh"]);
+const TIME_CLOCK_NAMES = new Set(["Date.now", "performance.now"]);
+const TIMER_NAMES = new Set(["setTimeout", "setInterval"]);
+
+export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnostic[] {
+  const { filePath, code, mode, maxFileLines, forbidShell, checkEmbeddedCommand } = options;
+  const sf = ts.createSourceFile(
+    filePath,
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+    getScriptKind(filePath),
+  );
+  const diagnostics: Diagnostic[] = [];
+  const suppressedTimerCalls = new Set<ts.Node>();
+
+  const makeRepro = (
+    codeId: "E101" | "E104" | "E105" | "E401" | "E402" | "E403" | "W404" | "W405",
+  ): string => (mode === "codemode" ? formatShellRepro(code) : formatFileRepro(filePath, codeId));
+
+  if (mode === "file") {
+    const lineCount = code.length === 0 ? 0 : code.split(/\r?\n/).length;
+    if (lineCount > maxFileLines) {
+      diagnostics.push({
+        code: "W405",
+        severity: "warn",
+        span: { source: filePath, startLine: 1, startCol: 1, endLine: 1, endCol: 1 },
+        message: `file has ${lineCount} lines, exceeding maxFileLines (${maxFileLines})`,
+        fix: "split cohesive modules along semantic boundaries",
+        repro: makeRepro("W405"),
+      });
+    }
+    scanCommentDirectives(sf, code, diagnostics);
+  }
+
+  const reportShellEscape = (
+    node: ts.Node,
+    argExpr: ts.Expression | undefined,
+    snippetText: string,
+  ): void => {
+    const span = nodeToSpan(sf, node);
+    if (forbidShell) {
+      diagnostics.push({
+        code: "E105",
+        severity: "error",
+        span,
+        message: "raw shell invocation is forbidden when codemode.forbidShell is enabled",
+        snippet: snippetText,
+        fix: "use typed runtime primitives instead of shell commands",
+        repro: makeRepro("E105"),
+      });
+      return;
+    }
+    if (argExpr === undefined) return;
+    const staticCmd = isStaticString(argExpr);
+    if (staticCmd !== null) {
+      if (checkEmbeddedCommand !== undefined) {
+        diagnostics.push(...checkEmbeddedCommand(staticCmd, span));
+      }
+      return;
+    }
+    diagnostics.push({
+      code: "E104",
+      severity: "error",
+      span,
+      message: "dynamic shell command cannot be statically verified",
+      snippet: snippetText,
+      fix: "pass a static command string literal or use typed primitives",
+      repro: makeRepro("E104"),
+    });
+  };
+
+  const inspectCall = (node: ts.CallExpression): void => {
+    const name = getCallCalleeName(node.expression);
+    if (
+      name === "Bun.sleep" ||
+      name === "Bun.sleepSync" ||
+      name === "Atomics.wait" ||
+      (mode === "codemode" && name === "sleep")
+    ) {
+      diagnostics.push({
+        code: "E101",
+        severity: "error",
+        span: nodeToSpan(sf, node),
+        message: `blind sleep call '${name}' is forbidden`,
+        snippet: node.getText(sf),
+        fix: "wait on deterministic readiness or completion event",
+        repro: makeRepro("E101"),
+      });
+      return;
+    }
+
+    if ((name === "setTimeout" || name === "setInterval") && !suppressedTimerCalls.has(node)) {
+      const delay = getNumericLiteralValue(node.arguments[1]);
+      if (mode === "codemode") {
+        diagnostics.push({
+          code: "E101",
+          severity: "error",
+          span: nodeToSpan(sf, node),
+          message: `timer delay '${name}' is forbidden in codemode`,
+          snippet: node.getText(sf),
+          fix: "use deterministic awaitable event primitives",
+          repro: makeRepro("E101"),
+        });
+      } else if (delay !== null && delay >= 500) {
+        diagnostics.push({
+          code: "W404",
+          severity: "warn",
+          span: nodeToSpan(sf, node),
+          message: `suspicious ${delay}ms timer delay in '${name}'`,
+          snippet: node.getText(sf),
+          fix: "prefer event-driven synchronization or suppress with '// cm-next[W404]: <reason>'",
+          repro: makeRepro("W404"),
+        });
+      }
+      return;
+    }
+
+    if (mode !== "codemode" || name === null) return;
+
+    if (SHELL_CALL_NAMES.has(name)) {
+      reportShellEscape(node, node.arguments[0], node.getText(sf));
+    } else if (
+      name === "Bun.spawn" ||
+      name === "Bun.spawnSync" ||
+      name === "spawn" ||
+      name === "spawnSync"
+    ) {
+      const firstArg = node.arguments[0];
+      if (firstArg === undefined) return;
+      const unwrapped = unwrapParens(firstArg);
+      if (ts.isArrayLiteralExpression(unwrapped)) {
+        const binExpr = unwrapped.elements[0];
+        const binName = binExpr !== undefined ? isStaticString(binExpr) : null;
+        if (binName === "sh" || binName === "bash" || binName === "zsh") {
+          const cIdx = unwrapped.elements.findIndex((el) => isStaticString(el) === "-c");
+          const cmdArg = cIdx >= 0 ? unwrapped.elements[cIdx + 1] : undefined;
+          reportShellEscape(node, cmdArg, node.getText(sf));
+        }
+      } else {
+        const binName = isStaticString(firstArg);
+        if (binName === "sh" || binName === "bash" || binName === "zsh") {
+          reportShellEscape(node, undefined, node.getText(sf));
+        }
+      }
+    }
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (mode === "file" && ts.isCatchClause(node) && node.block.statements.length === 0) {
+      diagnostics.push({
+        code: "E401",
+        severity: "error",
+        span: nodeToSpan(sf, node),
+        message: "empty catch block swallows errors silently",
+        snippet: node.getText(sf),
+        fix: "handle or rethrow the error, or suppress with '// cm-next[E401]: <reason>'",
+        repro: makeRepro("E401"),
+      });
+    }
+
+    if (
+      mode === "file" &&
+      ((ts.isAsExpression(node) && node.type.kind === ts.SyntaxKind.AnyKeyword) ||
+        (ts.isTypeAssertionExpression(node) && node.type.kind === ts.SyntaxKind.AnyKeyword))
+    ) {
+      diagnostics.push({
+        code: "E402",
+        severity: "error",
+        span: nodeToSpan(sf, node),
+        message: "unsafe 'as any' type assertion",
+        snippet: node.getText(sf),
+        fix: "use a type guard or narrow interface, or suppress with '// cm-next[E402]: <reason>'",
+        repro: makeRepro("E402"),
+      });
+    }
+
+    if (ts.isAwaitExpression(node)) {
+      const inner = unwrapParens(node.expression);
+      if (
+        ts.isNewExpression(inner) &&
+        ts.isIdentifier(inner.expression) &&
+        inner.expression.text === "Promise"
+      ) {
+        const timerCall = containsCallTo(inner, TIMER_NAMES);
+        if (timerCall !== null) {
+          suppressedTimerCalls.add(timerCall);
+          diagnostics.push({
+            code: "E101",
+            severity: "error",
+            span: nodeToSpan(sf, node),
+            message: "blind promise timer wait is forbidden",
+            snippet: node.getText(sf),
+            fix: "await an explicit readiness event or condition instead of sleeping",
+            repro: makeRepro("E101"),
+          });
+        }
+      }
+    }
+
+    if (
+      (ts.isWhileStatement(node) || ts.isDoStatement(node)) &&
+      containsCallTo(node.expression, TIME_CLOCK_NAMES) !== null
+    ) {
+      diagnostics.push({
+        code: "E101",
+        severity: "error",
+        span: nodeToSpan(sf, node),
+        message: "busy-wait polling loop on wall clock",
+        snippet: node.expression.getText(sf),
+        fix: "use event/promise notification instead of spinning on clock",
+        repro: makeRepro("E101"),
+      });
+    }
+
+    if (ts.isCallExpression(node)) inspectCall(node);
+
+    if (mode === "codemode" && ts.isTaggedTemplateExpression(node)) {
+      const tagName = getCallCalleeName(node.tag);
+      if (tagName === "$" || tagName === "Bun.$") {
+        const span = nodeToSpan(sf, node);
+        const snippetText = node.getText(sf);
+        if (forbidShell) {
+          diagnostics.push({
+            code: "E105",
+            severity: "error",
+            span,
+            message: "shell template literal is forbidden when codemode.forbidShell is enabled",
+            snippet: snippetText,
+            fix: "use typed runtime primitives instead of shell templates",
+            repro: makeRepro("E105"),
+          });
+        } else if (ts.isNoSubstitutionTemplateLiteral(node.template)) {
+          if (checkEmbeddedCommand !== undefined) {
+            diagnostics.push(...checkEmbeddedCommand(node.template.text, span));
+          }
+        } else {
+          diagnostics.push({
+            code: "E104",
+            severity: "error",
+            span,
+            message: "interpolated shell template literal cannot be statically verified",
+            snippet: snippetText,
+            fix: "avoid dynamic interpolation in shell templates or use typed primitives",
+            repro: makeRepro("E104"),
+          });
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return diagnostics;
+}

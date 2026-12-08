@@ -1,0 +1,24 @@
+{
+  "name": "codemode",
+  "version": "0.1.0",
+  "description": "Deterministic agent policy and engineering-discipline gatekeeper (pure TypeScript, zero native dependencies)",
+  "license": "LGPL-3.0-or-later",
+  "repository": "https://github.com/Ebotian/codemode",
+  "type": "module",
+  "bin": {
+    "cm": "./dist/cm"
+  },
+  "scripts": {
+    "build": "bun build src/cli.ts --compile --outfile dist/cm",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint:biome": "biome check src test",
+    "selftest": "bun run src/cli.ts --selftest"
+  },
+  "dependencies": {
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
