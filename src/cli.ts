@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { CM_PRIME_CARD, HELP_TEXT, parseCliArgs } from "./cli/args.ts";
 import { renderExplainAll, renderExplainCode } from "./cli/explain.ts";
+import { runAgyHook } from "./cli/hook-agy.ts";
 import { runSelftest } from "./cli/selftest.ts";
 import { loadConfig } from "./core/config.ts";
 import {
@@ -9,8 +10,9 @@ import {
   makeVerdict,
   renderDiagnosticsAscii,
   renderVerdictJson,
+  type Verdict,
 } from "./core/diagnostic.ts";
-import { evaluateCommand, evaluateFile } from "./core/engine.ts";
+import { evaluateCommand, evaluateFile, evaluatePathWrite } from "./core/engine.ts";
 import { APP_VERSION } from "./version.ts";
 
 const CM_VERSION = APP_VERSION;
@@ -77,6 +79,15 @@ function collectLintTargets(
   return { ok: true, files };
 }
 
+function emitVerdict(verdict: Verdict, json: boolean): number {
+  if (json) {
+    process.stdout.write(`${renderVerdictJson(verdict)}\n`);
+  } else if (verdict.diagnostics.length > 0) {
+    process.stderr.write(`${renderDiagnosticsAscii(verdict.diagnostics)}\n`);
+  }
+  return verdict.ok ? 0 : 2;
+}
+
 function main(): number {
   const parsed = parseCliArgs(process.argv.slice(2), process.cwd());
   if (!parsed.ok) {
@@ -107,6 +118,9 @@ function main(): number {
     process.stdout.write(`${out}\n`);
     return 0;
   }
+  if (action.kind === "hook") {
+    return runAgyHook();
+  }
 
   const absDir = path.resolve(action.dir);
   if (!existsSync(absDir)) {
@@ -130,12 +144,20 @@ function main(): number {
       },
       cfgRes.config,
     );
-    if (action.json) {
-      process.stdout.write(`${renderVerdictJson(verdict)}\n`);
-    } else if (verdict.diagnostics.length > 0) {
-      process.stderr.write(`${renderDiagnosticsAscii(verdict.diagnostics)}\n`);
-    }
-    return verdict.ok ? 0 : 2;
+    return emitVerdict(verdict, action.json);
+  }
+
+  if (action.kind === "gate-path") {
+    const verdict = evaluatePathWrite(
+      {
+        filePath: action.filePath,
+        cwd: absDir,
+        ...(action.only !== undefined ? { only: action.only } : {}),
+        strict: action.strict,
+      },
+      cfgRes.config,
+    );
+    return emitVerdict(verdict, action.json);
   }
 
   // action.kind === "lint"
@@ -157,13 +179,7 @@ function main(): number {
     );
     allDiags.push(...v.diagnostics);
   }
-  const merged = makeVerdict(allDiags);
-  if (action.json) {
-    process.stdout.write(`${renderVerdictJson(merged)}\n`);
-  } else if (merged.diagnostics.length > 0) {
-    process.stderr.write(`${renderDiagnosticsAscii(merged.diagnostics)}\n`);
-  }
-  return merged.ok ? 0 : 2;
+  return emitVerdict(makeVerdict(allDiags), action.json);
 }
 
 try {

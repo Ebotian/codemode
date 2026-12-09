@@ -1,0 +1,6 @@
+{
+  "name": "codemode",
+  "version": "0.2.1",
+  "description": "Deterministic policy gatekeeper (cm) and atomic 1D/2D PTY/TUI driver (cm-pty) for Antigravity.",
+  "repository": "https://github.com/Ebotian/codemode"
+}

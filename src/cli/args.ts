@@ -15,12 +15,24 @@ export type CliAction =
       readonly strict: boolean;
     }
   | {
+      readonly kind: "gate-path";
+      readonly dir: string;
+      readonly filePath: string;
+      readonly only?: DiagnosticCode;
+      readonly json: boolean;
+      readonly strict: boolean;
+    }
+  | {
       readonly kind: "lint";
       readonly dir: string;
       readonly paths: readonly string[];
       readonly only?: DiagnosticCode;
       readonly json: boolean;
       readonly strict: boolean;
+    }
+  | {
+      readonly kind: "hook";
+      readonly target: "agy";
     }
   | {
       readonly kind: "explain";
@@ -33,8 +45,8 @@ export type ParseCliResult =
 
 export const CM_PRIME_CARD = [
   "@CM       Deterministic agent policy & discipline gatekeeper (pure ASCII, zero MCP).",
-  "@CMD      cm gate [--json] [--strict] -- <shell-cmd>",
-  "          cm lint <paths...> [--json] [--strict] | cm explain [CODE] | cm --selftest",
+  "@CMD      cm gate [--json] [--strict] -- <shell-cmd> | cm gate --path <file>",
+  "          cm lint <paths...> [--json] [--strict] | cm hook agy | cm explain [CODE]",
   "@RULE     Apply reported fix[CODE] or inspect cm explain CODE before retrying.",
   "          E3xx (E301/E302/E303) are non-suppressible hard errors (boundaries & approve).",
   "          Suppress non-hard codes only with reason: // cm-next[CODE]: <reason>.",
@@ -50,12 +62,16 @@ export const HELP_TEXT = [
   "Commands:",
   "  gate [--only CODE] [--json] [--strict] -- <cmd>",
   "                               Evaluate a shell command against policy rules",
+  "  gate --path FILE [--only CODE] [--json] [--strict]",
+  "                               Evaluate a file write path against boundary rules",
   "  lint <paths...> [--only CODE] [--json] [--strict]",
   "                               Check TS/JS files and suppression pragmas",
+  "  hook agy                     Evaluate Antigravity PreToolUse JSON from stdin",
   "  explain [CODE]               Show specification and examples for a code",
   "",
   "Global options:",
   "  -C, --dir DIR                Working directory (default: current directory)",
+  "  --path FILE                  Target file path (valid with 'gate' only)",
   "  --only CODE                  Filter output to a single diagnostic code",
   "  --json                       Emit structured JSON verdict",
   "  --strict                     Promote warnings to errors (-Werror)",
@@ -69,6 +85,7 @@ export const HELP_TEXT = [
 
 export function parseCliArgs(argv: readonly string[], defaultCwd: string): ParseCliResult {
   let dir = defaultCwd;
+  let gatePath: string | undefined;
   let only: DiagnosticCode | undefined;
   let json = false;
   let strict = false;
@@ -107,6 +124,15 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
       i++;
       continue;
     }
+    if (arg === "--path") {
+      const pathVal = argv[i + 1];
+      if (pathVal === undefined || pathVal.length === 0) {
+        return { ok: false, error: "missing file path after '--path'" };
+      }
+      gatePath = pathVal;
+      i++;
+      continue;
+    }
     if (arg === "--only") {
       const codeVal = argv[i + 1];
       if (codeVal === undefined || !isDiagnosticCode(codeVal)) {
@@ -141,11 +167,22 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
     return { ok: true, action: { kind: "help" } };
   }
 
+  if (gatePath !== undefined && commandName !== "gate") {
+    return { ok: false, error: "'--path' is only valid with the 'gate' command" };
+  }
+
   if (commandName === "prime") {
     if (positional.length > 0) {
       return { ok: false, error: "prime accepts no arguments" };
     }
     return { ok: true, action: { kind: "prime" } };
+  }
+
+  if (commandName === "hook") {
+    if (positional.length !== 1 || positional[0] !== "agy") {
+      return { ok: false, error: "hook requires a supported target (supported: agy)" };
+    }
+    return { ok: true, action: { kind: "hook", target: "agy" } };
   }
 
   if (commandName === "explain") {
@@ -163,9 +200,25 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
   }
 
   if (commandName === "gate") {
+    if (gatePath !== undefined) {
+      if (positional.length > 0) {
+        return { ok: false, error: "gate '--path' cannot be combined with a shell command" };
+      }
+      return {
+        ok: true,
+        action: {
+          kind: "gate-path",
+          dir,
+          filePath: gatePath,
+          ...(only !== undefined ? { only } : {}),
+          json,
+          strict,
+        },
+      };
+    }
     const cmdText = positional.join(" ").trim();
     if (cmdText.length === 0) {
-      return { ok: false, error: "gate requires a shell command after '--'" };
+      return { ok: false, error: "gate requires a shell command after '--' or '--path FILE'" };
     }
     return {
       ok: true,

@@ -84,6 +84,16 @@ bash:1:1-38: error[E106]: pipeline masks exit code of 'g++' without pipefail 'g+
 - `3`: usage or configuration error
 - `1`: unexpected internal error
 
+## Antigravity (AGY) Plugin
+
+A ready-to-install Antigravity plugin bundle lives in [integrations/agy/codemode](integrations/agy/codemode/plugin.json) (`hooks.json` running `cm hook agy` on `run_command|write_file|edit_file`, compact `AGENTS.md` rule, and on-demand `cm-pty` skill):
+
+```bash
+agy plugin validate integrations/agy/codemode --strict
+cp -R integrations/agy/codemode ~/.gemini/config/plugins/codemode
+chmod +x ~/.gemini/config/plugins/codemode/hooks/run-cm-hook.sh
+```
+
 ## Development Verification & Release Automation
 
 Run the full deterministic verification suite (typecheck, Biome, binary compilation, both `--selftest` binaries, `./dist/cm lint src test scripts --strict`, `bun test`, version parity, and `actionlint`):

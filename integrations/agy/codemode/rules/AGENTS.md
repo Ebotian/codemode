@@ -1,0 +1,9 @@
+# `codemode` Policy & PTY Guardrails
+
+`cm` (`cm --prime`) and `cm-pty` (`cm-pty --prime`) are available globally and enforced via the `codemode-gate` `PreToolUse` hook on `run_command`, `write_file`, and `edit_file`:
+
+- **On a hook denial**: apply the reported `fix[CODE]` (or inspect `cm explain CODE`) instead of retrying unfixed or working around it.
+- **No blind sleep/polling (`E101`)**: never run `sleep`, `Bun.sleep`, `time.sleep`, or shell busy-wait loops; use `schedule`, wait for reactive task completion notifications, or run explicit readiness checks.
+- **Fail-loud pipelines (`E106`)**: prefix fallible producers (`bun test`, `bun build`, `cargo`, `g++`, `make`, `pytest`) piped into `head`/`tail`/`tee` with `set -o pipefail;`.
+- **Contract boundaries (`E301`/`E302`/`E303`)**: edit only `@RW` subject paths when a `.tddmc/` contract exists; never alter `@RO` contracts/policy or run `tddmathcheck approve`.
+- **Interactive CLI & 2D TUI (`cm-pty`)**: for `gdb`/`lldb`/`pdb`/REPLs or 2D TUIs (`top`, `htop`, `btop`, `glances`, `ncdu`, `tracexec`), load the `cm-pty` skill or run `cm-pty --prime` rather than hanging `run_command` or writing ad-hoc `pty` + `sleep` scripts.

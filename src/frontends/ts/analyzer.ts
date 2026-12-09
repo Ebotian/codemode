@@ -29,6 +29,42 @@ const SHELL_CALL_NAMES = new Set(["bash", "exec", "execSync", "sh"]);
 const TIME_CLOCK_NAMES = new Set(["Date.now", "performance.now"]);
 const TIMER_NAMES = new Set(["setTimeout", "setInterval"]);
 
+function extractSingleCallFromFunction(
+  fn: ts.ArrowFunction | ts.FunctionExpression,
+): ts.CallExpression | null {
+  if (ts.isCallExpression(fn.body)) {
+    return fn.body;
+  }
+  if (ts.isBlock(fn.body) && fn.body.statements.length === 1) {
+    const stmt = fn.body.statements[0];
+    if (
+      stmt !== undefined &&
+      ts.isExpressionStatement(stmt) &&
+      ts.isCallExpression(stmt.expression)
+    ) {
+      return stmt.expression;
+    }
+    if (
+      stmt !== undefined &&
+      ts.isReturnStatement(stmt) &&
+      stmt.expression !== undefined &&
+      ts.isCallExpression(stmt.expression)
+    ) {
+      return stmt.expression;
+    }
+  }
+  return null;
+}
+
+function isAbortOnlyTimeoutCallback(expr: ts.Expression | undefined): boolean {
+  if (expr === undefined) return false;
+  const cb = unwrapParens(expr);
+  if (!ts.isArrowFunction(cb) && !ts.isFunctionExpression(cb)) return false;
+  const call = extractSingleCallFromFunction(cb);
+  if (call === null) return false;
+  return ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === "abort";
+}
+
 export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnostic[] {
   const { filePath, code, mode, maxFileLines, forbidShell, checkEmbeddedCommand } = options;
   const sf = ts.createSourceFile(
@@ -118,6 +154,9 @@ export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnosti
     }
 
     if ((name === "setTimeout" || name === "setInterval") && !suppressedTimerCalls.has(node)) {
+      if (name === "setTimeout" && isAbortOnlyTimeoutCallback(node.arguments[0])) {
+        return;
+      }
       const delay = getNumericLiteralValue(node.arguments[1]);
       if (mode === "codemode") {
         diagnostics.push({

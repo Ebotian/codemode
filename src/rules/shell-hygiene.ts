@@ -24,12 +24,60 @@ const FALLIBLE_PIPE_PRODUCERS = new Set([
   "rustc",
 ]);
 
+const INFO_QUERY_FLAGS = new Set([
+  "--version",
+  "-V",
+  "-v",
+  "--help",
+  "-h",
+  "-dumpversion",
+  "--dumpversion",
+]);
+
+const SAFE_ABSOLUTE_PRODUCERS = new Set([
+  "ls",
+  "cat",
+  "echo",
+  "printf",
+  "head",
+  "tail",
+  "sort",
+  "uniq",
+  "wc",
+  "cut",
+  "tr",
+  "rg",
+  "fd",
+  "grep",
+  "find",
+  "sed",
+  "awk",
+  "jq",
+  "yq",
+  "eza",
+  "pwd",
+  "env",
+  "id",
+  "uname",
+  "date",
+  "which",
+  "ps",
+  "strings",
+  "true",
+]);
+
 function isFallibleProducer(cmd: InspectedCommand): boolean {
+  if (cmd.args.length > 0 && cmd.args.every((w) => INFO_QUERY_FLAGS.has(w.value))) {
+    return false;
+  }
   if (FALLIBLE_PIPE_PRODUCERS.has(cmd.commandName)) {
     return true;
   }
   const rawHead = cmd.allWords[0]?.value ?? "";
-  return rawHead.startsWith("./") || rawHead.startsWith("/");
+  return (
+    (rawHead.startsWith("./") || rawHead.startsWith("/")) &&
+    !SAFE_ABSOLUTE_PRODUCERS.has(cmd.commandName)
+  );
 }
 
 function splitShortFlags(args: readonly string[]): Set<string> {

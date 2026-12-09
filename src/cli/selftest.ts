@@ -2,9 +2,15 @@ import type { BoundaryContext } from "../core/boundary.ts";
 import type { DiagnosticCode } from "../core/codes.ts";
 import { type CmConfig, DEFAULT_CONFIG } from "../core/config.ts";
 import { renderDiagnosticsAscii, type Verdict } from "../core/diagnostic.ts";
-import { evaluateCodemode, evaluateCommand, evaluateFile } from "../core/engine.ts";
+import {
+  evaluateCodemode,
+  evaluateCommand,
+  evaluateFile,
+  evaluatePathWrite,
+} from "../core/engine.ts";
 import { APP_VERSION } from "../version.ts";
 import { CM_PRIME_CARD, parseCliArgs } from "./args.ts";
+import { evaluateAgyHookInput } from "./hook-agy.ts";
 
 interface SelftestCase {
   readonly name: string;
@@ -336,6 +342,136 @@ const SELFTEST_CASES: readonly SelftestCase[] = [
       ) {
         throw new Error("CM_PRIME_CARD missing required pure-ASCII protocol sections");
       }
+    },
+  },
+  {
+    name: "POSIX arithmetic $((...)) lexes cleanly and AbortController / E106 queries pass",
+    run: () => {
+      const arith = evaluateCommand(
+        {
+          command: "row() { SIDX=$((SIDX+2)); sleep 1.1; }",
+          cwd: "/workspace",
+          boundary: TEST_BOUNDARY,
+        },
+        DEFAULT_CONFIG,
+      );
+      assertNoCode(arith, "E004", "arith-no-E004");
+      assertHasCode(arith, "E101", false, "arith-sleep-E101");
+
+      const badArith = evaluateCommand(
+        { command: "echo $((1+2", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(badArith, "E004", false, "arith-unterminated-E004");
+
+      const verPipe = evaluateCommand(
+        { command: "g++ --version | head -1", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertNoCode(verPipe, "E106", "E106-version-query");
+
+      const catPipe = evaluateCommand(
+        { command: "/usr/bin/cat foo.txt | head -5", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertNoCode(catPipe, "E106", "E106-abs-cat");
+
+      const bunTestPipe = evaluateCommand(
+        { command: "bun test 2>&1 | tail -n 5", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(bunTestPipe, "E106", false, "E106-bun-test");
+
+      const abortOk = evaluateCommand(
+        {
+          command: "bun -e 'const ac = new AbortController(); setTimeout(() => ac.abort(), 3000);'",
+          cwd: "/workspace",
+          boundary: TEST_BOUNDARY,
+        },
+        DEFAULT_CONFIG,
+      );
+      assert(abortOk.ok, "abort-timeout should pass E101");
+
+      const promiseSleep = evaluateCommand(
+        {
+          command: "bun -e 'await new Promise((r) => setTimeout(r, 1000))'",
+          cwd: "/workspace",
+          boundary: TEST_BOUNDARY,
+        },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(promiseSleep, "E101", false, "promise-timeout-E101");
+    },
+  },
+  {
+    name: "gate --path and hook agy enforce boundaries and shell rules",
+    run: () => {
+      const gp = parseCliArgs(["gate", "--path", "test/cli.test.ts"], "/workspace");
+      assert(gp.ok && gp.action.kind === "gate-path", "gate --path should parse");
+      const conflict = parseCliArgs(["gate", "--path", "a.ts", "--", "ls"], "/workspace");
+      assert(!conflict.ok, "gate --path with command should fail");
+      const wrongCmd = parseCliArgs(["lint", "--path", "a.ts"], "/workspace");
+      assert(!wrongCmd.ok, "lint --path should fail");
+
+      const cfgBlock = evaluatePathWrite(
+        { filePath: "cm.config.json", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(cfgBlock, "E301", false, "path-E301");
+      const roBlock = evaluatePathWrite(
+        { filePath: "test/cli.test.ts", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(roBlock, "E302", false, "path-E302");
+      const subjOk = evaluatePathWrite(
+        { filePath: "src/app.ts", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assert(subjOk.ok, "subject path should pass");
+
+      const denySleep = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd: process.cwd(),
+          toolCall: { name: "run_command", args: { CommandLine: "sleep 12; tail foo" } },
+        }),
+      );
+      assert(
+        denySleep.decision === "deny" &&
+          denySleep.reason.includes("E101") &&
+          denySleep.reason.includes("AGY hint[E101]") &&
+          isPureAscii(denySleep.reason),
+        "hook agy should deny sleep with pure-ASCII E101 hint",
+      );
+
+      const allowLs = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd: process.cwd(),
+          toolCall: { name: "run_command", args: { CommandLine: "ls -la | head -5" } },
+        }),
+      );
+      assert(allowLs.decision === "allow", "hook agy should allow ls | head");
+
+      const denyEdit = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd: process.cwd(),
+          toolCall: { name: "edit_file", args: { Path: "cm.config.json" } },
+        }),
+      );
+      assert(
+        denyEdit.decision === "deny" && denyEdit.reason.includes("E301"),
+        "hook agy should deny cm.config.json edit",
+      );
+
+      const allowWrite = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd: process.cwd(),
+          toolCall: { name: "write_file", args: { Path: "/nonexistent-scratch/out.ts" } },
+        }),
+      );
+      assert(allowWrite.decision === "allow", "hook agy should allow non-protected write");
+
+      const malformed = evaluateAgyHookInput("{broken");
+      assert(malformed.decision === "allow", "hook agy should fail open on malformed JSON");
     },
   },
 ];

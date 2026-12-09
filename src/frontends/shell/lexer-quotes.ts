@@ -147,6 +147,67 @@ function scanCommandSubst(c: LexCursor): {
   return { raw, inner, span: makeSpan(c, startLine, startCol, c.line, c.col) };
 }
 
+function scanArithSubst(c: LexCursor, substs: CommandSubst[]): { readonly raw: string } {
+  const startLine = c.line;
+  const startCol = c.col;
+  let raw = advance(c) + advance(c) + advance(c);
+  let parenDepth = 2;
+  let inSingle = false;
+  let inDouble = false;
+
+  while (!atEof(c) && parenDepth > 0) {
+    const ch = peek(c);
+    if (inSingle) {
+      advance(c);
+      raw += ch;
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (ch === "\\") {
+      advance(c);
+      raw += ch;
+      if (!atEof(c)) {
+        raw += advance(c);
+      }
+      continue;
+    }
+    if (!inDouble && ch === "'") {
+      inSingle = true;
+      raw += advance(c);
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = !inDouble;
+      raw += advance(c);
+      continue;
+    }
+    if (ch === "$" && peek(c, 1) === "(" && peek(c, 2) !== "(") {
+      const nested = scanCommandSubst(c);
+      raw += nested.raw;
+      substs.push({ raw: nested.inner, span: nested.span });
+      continue;
+    }
+
+    advance(c);
+    raw += ch;
+    if (ch === "(") {
+      parenDepth++;
+    } else if (ch === ")") {
+      parenDepth--;
+    }
+  }
+
+  if (parenDepth > 0) {
+    c.issues.push({
+      code: "E004",
+      message: "unterminated arithmetic expansion '$((...'",
+      span: makeSpan(c, startLine, startCol, c.line, c.col),
+      snippet: raw,
+    });
+  }
+  return { raw };
+}
+
 function scanBacktickSubst(c: LexCursor): {
   readonly raw: string;
   readonly inner: string;
@@ -215,6 +276,13 @@ function readDoubleQuoted(
       continue;
     }
     if (ch === "$") {
+      if (peek(c, 1) === "(" && peek(c, 2) === "(") {
+        const arith = scanArithSubst(c, substs);
+        raw += arith.raw;
+        value += arith.raw;
+        dynamic = true;
+        continue;
+      }
       if (peek(c, 1) === "(" && peek(c, 2) !== "(") {
         const sub = scanCommandSubst(c);
         raw += sub.raw;
@@ -307,6 +375,13 @@ export function readWord(c: LexCursor): Word {
       raw += dq.raw;
       value += dq.value;
       if (dq.dynamic) dynamic = true;
+      continue;
+    }
+    if (ch === "$" && peek(c, 1) === "(" && peek(c, 2) === "(") {
+      dynamic = true;
+      const arith = scanArithSubst(c, substs);
+      raw += arith.raw;
+      value += arith.raw;
       continue;
     }
     if (ch === "$" && peek(c, 1) === "(" && peek(c, 2) !== "(") {

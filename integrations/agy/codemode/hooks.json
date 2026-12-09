@@ -1,0 +1,16 @@
+{
+  "codemode-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/run-cm-hook.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
