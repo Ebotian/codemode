@@ -11,7 +11,28 @@ export interface ResolvedProfile {
   readonly idleSettleMs: number;
   readonly diffDebugger: boolean;
   readonly initStripPatterns?: readonly RegExp[];
+  readonly isTui?: boolean;
 }
+
+const TUI_BINARIES = new Set([
+  "top",
+  "htop",
+  "btop",
+  "atop",
+  "iotop",
+  "nvtop",
+  "glances",
+  "ncdu",
+  "csysdig",
+  "iftop",
+  "nethogs",
+  "termshark",
+  "mtr",
+  "vim",
+  "nvim",
+  "less",
+  "fzf",
+]);
 
 export interface ProfileResolveOptions {
   readonly prompt?: string;
@@ -24,10 +45,19 @@ const LLDB_SENTINEL = "<<CM_PTY_LLDB>> ";
 function detectAutoProfile(rawArgv: readonly string[]): ResolvedProfileName {
   const cmd = rawArgv[0] ?? "";
   const base = path.basename(cmd);
+  if (TUI_BINARIES.has(base)) {
+    return "tui";
+  }
+  if (base === "tracexec" && rawArgv[1] === "tui") {
+    return "tui";
+  }
   if (base === "pwndbg" || base === "pwndbg-lldb") {
     return "pwndbg";
   }
   if (base === "gdb" || base === "gdb-multiarch") {
+    if (rawArgv.some((arg) => arg === "-tui" || arg === "--tui")) {
+      return "tui";
+    }
     if (rawArgv.some((arg) => arg.includes("gef.py"))) {
       return "gef";
     }
@@ -249,6 +279,20 @@ export function resolveProfile(
       defaultSendTimeoutMs: 8000,
       idleSettleMs: 120,
       diffDebugger: false,
+    };
+  }
+
+  if (effective === "tui") {
+    return {
+      name: "tui",
+      argv: rawArgv,
+      env: { TERM: "xterm-256color", COLORTERM: "truecolor" },
+      promptRegex: customPrompt,
+      defaultOpenTimeoutMs: 5000,
+      defaultSendTimeoutMs: 4000,
+      idleSettleMs: 140,
+      diffDebugger: false,
+      isTui: true,
     };
   }
 

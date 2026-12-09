@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 export const PTY_VERSION = "0.1.0";
@@ -14,7 +15,16 @@ export const DEFAULT_IDLE_EXIT_MS = 600_000;
 export type SessionState = "ready" | "running" | "alt-screen" | "exited";
 export type SessionMode = "stream" | "alt-screen";
 export type OutputFormat = "default" | "bare" | "json";
-export type ProfileName = "auto" | "gdb" | "lldb" | "pwndbg" | "gef" | "r2" | "python" | "raw";
+export type ProfileName =
+  | "auto"
+  | "gdb"
+  | "lldb"
+  | "pwndbg"
+  | "gef"
+  | "r2"
+  | "python"
+  | "tui"
+  | "raw";
 
 export type ResolvedProfileName = Exclude<ProfileName, "auto">;
 
@@ -30,7 +40,7 @@ export function resolveSocketPath(explicit?: string): string {
   if (xdg !== undefined && xdg.length > 0) {
     return path.join(xdg, "cm-pty.sock");
   }
-  const baseTmp = process.env.TMPDIR ?? "/home/ebt/.cache/agy-tmp";
+  const baseTmp = os.tmpdir();
   const uid = typeof process.getuid === "function" ? process.getuid() : 0;
   return path.join(baseTmp, `cm-pty-${uid}.sock`);
 }
@@ -56,6 +66,7 @@ export type DaemonRequest =
       readonly idleMs?: number;
       readonly maxLines?: number;
       readonly maxBytes?: number;
+      readonly focusPane?: number;
     }
   | {
       readonly action: "send";
@@ -67,6 +78,18 @@ export type DaemonRequest =
       readonly maxLines?: number;
       readonly maxBytes?: number;
       readonly full?: boolean;
+      readonly focusPane?: number;
+    }
+  | {
+      readonly action: "key";
+      readonly id: string;
+      readonly keys: readonly string[];
+      readonly timeoutMs?: number;
+      readonly idleMs?: number;
+      readonly maxLines?: number;
+      readonly maxBytes?: number;
+      readonly full?: boolean;
+      readonly focusPane?: number;
     }
   | {
       readonly action: "read";
@@ -76,6 +99,22 @@ export type DaemonRequest =
       readonly maxLines?: number;
       readonly maxBytes?: number;
       readonly full?: boolean;
+      readonly focusPane?: number;
+    }
+  | {
+      readonly action: "screen";
+      readonly id: string;
+      readonly pane?: number;
+      readonly startLine?: number;
+      readonly endLine?: number;
+      readonly full?: boolean;
+      readonly rawGrid?: boolean;
+    }
+  | {
+      readonly action: "resize";
+      readonly id: string;
+      readonly cols: number;
+      readonly rows: number;
     }
   | {
       readonly action: "interrupt";
@@ -142,12 +181,29 @@ export interface ReproResponse {
   readonly script: string;
 }
 
+export interface ScreenResponse {
+  readonly id: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly mode: SessionMode;
+  readonly panes: number;
+  readonly output: string;
+}
+
 export type DaemonResponse =
   | { readonly ok: true; readonly kind: "pong"; readonly pid: number; readonly sessions: number }
   | { readonly ok: true; readonly kind: "shutdown"; readonly closed: number }
   | { readonly ok: true; readonly kind: "step"; readonly step: StepResponse }
   | { readonly ok: true; readonly kind: "log"; readonly log: LogResponse }
   | { readonly ok: true; readonly kind: "repro"; readonly repro: ReproResponse }
+  | { readonly ok: true; readonly kind: "screen"; readonly screen: ScreenResponse }
+  | {
+      readonly ok: true;
+      readonly kind: "resize";
+      readonly id: string;
+      readonly cols: number;
+      readonly rows: number;
+    }
   | { readonly ok: true; readonly kind: "status"; readonly summary: SessionSummary }
   | { readonly ok: true; readonly kind: "list"; readonly sessions: readonly SessionSummary[] }
   | { readonly ok: true; readonly kind: "close"; readonly closedIds: readonly string[] }

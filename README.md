@@ -8,7 +8,7 @@ A pure-TypeScript, zero-native-dependency deterministic policy and engineering-d
 - **Dual-AST recursive penetration**: parses shell commands (pipelines, lists, compounds, heredocs, process substitutions, `cd` tracking, `set -o pipefail`, nested `sh -c`/`bash -c`, inline `bun -e`/`node -e`/`python3 -c`) and TypeScript/JavaScript ASTs (`typescript` compiler API) without native bindings.
 - **Clang-style severities & scoped pragmas**: `hard-error` / `error` / `warn` with group/code overrides and reason-required suppressions (`// cm-next[CODE]: <reason>`, `// cm-push` / `// cm-skip[CODE]: <reason>` / `// cm-pop`).
 - **Contract boundary protection**: protects `cm.config.json` and `.agents/hooks.json` (`E301`), configured `readonly` globs (`E302`), and auto-discovers `tddmathcheck scope --json` (`.tddmc/manifest.json` sidecar with `contract_globs`) while blocking agent self-approval (`E303`).
-- **`cm-pty` v1.1 (standalone stateful PTY driver)**: atomic, pipeable binary (`./dist/cm-pty`) backed by an on-demand shared Unix-socket daemon (`Bun.Terminal`), delivering 1D delta-only, pure-ASCII output and automatic register/backtrace diffing (`@REG_DELTA`) for `gdb`, `lldb`, `pwndbg`, `gef`, `r2`, `python`, and `raw` sessions.
+- **`cm-pty` v1.2 (standalone stateful streaming + 2D TUI PTY driver)**: atomic, pipeable binary (`./dist/cm-pty`) backed by an on-demand shared Unix-socket daemon (`Bun.Terminal`), delivering 1D delta-only, pure-ASCII output, `@REG_DELTA`/`@STACK_DELTA`/`@BT_DELTA` debugger diffing, and a pure-TS VT100 + Online Bayesian temporal-diff engine (`key`, `screen`, `resize`) with `@SEL`/`@ALERT`/`@KEYS` extraction and `@JITTER_FOLDED` sparse amplification for `htop`/`top`/`ncdu`/`tracexec`/`gdb -tui`/`less`.
 
 ## Quick Start
 

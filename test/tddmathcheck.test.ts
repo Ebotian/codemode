@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DEFAULT_CONFIG } from "../src/core/config.ts";
 import { evaluateCommand, evaluatePathWrite } from "../src/core/engine.ts";
 
 const HAS_TDDMATHCHECK = Bun.which("tddmathcheck") !== null;
-const TMP_BASE = process.env.TMPDIR ?? "/home/ebt/.cache/agy-tmp";
+const TMP_BASE = os.tmpdir();
 const ADOPT_DIR = path.join(TMP_BASE, `cm-mc-adopt-${Date.now()}`);
 
 beforeAll(() => {

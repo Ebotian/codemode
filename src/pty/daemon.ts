@@ -109,6 +109,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
           ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
           ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
           ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
+          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
         });
         return { ok: true, kind: "step", step };
       }
@@ -125,6 +126,23 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
           ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
           ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
           ...(req.full !== undefined ? { full: req.full } : {}),
+          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+        });
+        return { ok: true, kind: "step", step };
+      }
+
+      case "key": {
+        const s = sessions.get(req.id);
+        if (s === undefined) {
+          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+        }
+        const step = await s.sendKeys(req.keys, {
+          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+          ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+          ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
+          ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
+          ...(req.full !== undefined ? { full: req.full } : {}),
+          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
         });
         return { ok: true, kind: "step", step };
       }
@@ -140,8 +158,33 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
           ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
           ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
           ...(req.full !== undefined ? { full: req.full } : {}),
+          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
         });
         return { ok: true, kind: "step", step };
+      }
+
+      case "screen": {
+        const s = sessions.get(req.id);
+        if (s === undefined) {
+          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+        }
+        const screen = s.getScreen({
+          ...(req.pane !== undefined ? { pane: req.pane } : {}),
+          ...(req.startLine !== undefined ? { startLine: req.startLine } : {}),
+          ...(req.endLine !== undefined ? { endLine: req.endLine } : {}),
+          ...(req.full !== undefined ? { full: req.full } : {}),
+          ...(req.rawGrid !== undefined ? { rawGrid: req.rawGrid } : {}),
+        });
+        return { ok: true, kind: "screen", screen };
+      }
+
+      case "resize": {
+        const s = sessions.get(req.id);
+        if (s === undefined) {
+          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+        }
+        s.resize(req.cols, req.rows);
+        return { ok: true, kind: "resize", id: req.id, cols: req.cols, rows: req.rows };
       }
 
       case "interrupt": {

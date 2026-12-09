@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { sendDaemonRequest } from "./client.ts";
 import { startDaemon } from "./daemon.ts";
@@ -10,6 +11,9 @@ import {
   sanitizeStreamText,
   truncateLinesBudget,
 } from "./sanitize.ts";
+import { createTuiDiffState, renderTuiFrame } from "./tui-diff.ts";
+import { extractTuiFrame } from "./tui-extract.ts";
+import { Vt100Screen } from "./vt100.ts";
 
 function isPureAscii(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
@@ -110,11 +114,41 @@ export async function runPtySelftest(): Promise<PtySelftestResult> {
       },
     },
     {
+      name: "VT100 semantic extractor and OnlineBayesFocus sparse amplification",
+      run: () => {
+        const vt = new Vt100Screen(60, 12);
+        vt.write(
+          "\x1b[?1049h\x1b[1;1H\x1b[7m 101 node 5.0% \x1b[0m\x1b[2;1H 102 idle 0.1% \x1b[12;1HF1Help F10Quit",
+        );
+        const f1 = extractTuiFrame(vt.snapshot());
+        assert(Boolean(f1.selected?.text.includes("101 node")), "missing @SEL");
+        assert(Boolean(f1.keysBar?.includes("F1Help")), "missing @KEYS");
+        let st = createTuiDiffState();
+        const r1 = renderTuiFrame(f1, st, { sessionId: "t", isActionDriven: false });
+        st = r1.next;
+        assert(r1.text.includes("@TUI_FULL"), "expected @TUI_FULL");
+
+        // Train idle jitter on row 102 across 12 ticks, then spike row 101
+        for (let t = 0; t < 12; t++) {
+          vt.write(`\x1b[2;1H 102 idle ${(0.1 + (t % 2) * 0.1).toFixed(1)}% `);
+          const fk = extractTuiFrame(vt.snapshot());
+          st = renderTuiFrame(fk, st, { sessionId: "t", isActionDriven: false }).next;
+        }
+        vt.write("\x1b[1;1H\x1b[7m 101 node 96.5% \x1b[0m\x1b[2;1H 102 idle 0.2% ");
+        const fSpike = extractTuiFrame(vt.snapshot());
+        const rSpike = renderTuiFrame(fSpike, st, { sessionId: "t", isActionDriven: false });
+        assert(
+          rSpike.text.includes("@TUI_DELTA") && rSpike.text.includes("96.5%"),
+          "missing spike delta",
+        );
+      },
+    },
+    {
       name: "live in-process daemon executes sh PTY open/send/repro/close",
       run: async () => {
-        const tmpBase = process.env.TMPDIR ?? "/home/ebt/.cache/agy-tmp";
+        const tmpBase = os.tmpdir();
         mkdirSync(tmpBase, { recursive: true });
-        const sock = path.join(tmpBase, `cm-pty-self-${process.pid}-${Date.now()}.sock`);
+        const sock = path.join(tmpBase, `cmps-${process.pid}-${Date.now() % 100000}.sock`);
         const logDir = resolveLogDir(sock);
         const daemon = await startDaemon({
           socketPath: sock,
@@ -128,7 +162,11 @@ export async function runPtySelftest(): Promise<PtySelftestResult> {
               action: "open",
               id: "st1",
               profile: "raw",
-              argv: ["sh", "-c", "PS1='SH> ' exec sh --norc --noprofile -i"],
+              argv: [
+                "bash",
+                "-c",
+                "BASH_SILENCE_DEPRECATION_WARNING=1 PS1='SH> ' exec bash --norc --noprofile -i",
+              ],
               cwd: process.cwd(),
               prompt: "SH>\\s*$",
               timeoutMs: 3000,

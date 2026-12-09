@@ -42,7 +42,10 @@ const UNICODE_ASCII_MAP: readonly (readonly [string, string])[] = [
   ["\u21b3", "|->"],
   ["\u2718", "x"],
   ["\u2713", "+"],
+  ["\u25a0", "#"],
   ["\u2022", "*"],
+  ["\u{1f7e2}", "*"],
+  ["\u{1f607}", "*"],
   ["\u00b7", "."],
   ["\u2026", "..."],
   ["\u00a0", " "],
@@ -161,14 +164,14 @@ export function transliterateToAscii(text: string): string {
     }
   }
   const buf: string[] = [];
-  for (let i = 0; i < out.length; i++) {
-    const code = out.charCodeAt(i);
+  for (const ch of out) {
+    const code = ch.codePointAt(0) ?? 0;
     if (code === 0x09 || code === 0x0a) {
-      buf.push(out[i] ?? "");
+      buf.push(ch);
       continue;
     }
     if (code >= 0x20 && code <= 0x7e) {
-      buf.push(out[i] ?? "");
+      buf.push(ch);
       continue;
     }
     if (code > 0x7e) {

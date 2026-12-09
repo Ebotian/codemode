@@ -126,7 +126,10 @@ export async function sendDaemonRequest(
   opts: ClientRequestOptions = {},
 ): Promise<DaemonResponse> {
   const reqTimeoutMs =
-    req.action === "open" || req.action === "send" || req.action === "interrupt"
+    req.action === "open" ||
+    req.action === "send" ||
+    req.action === "key" ||
+    req.action === "interrupt"
       ? (req.timeoutMs ?? 20_000) + 5_000
       : 5_000;
 

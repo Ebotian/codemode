@@ -1,15 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { PTY_HELP_TEXT, parsePtyArgs } from "./pty/args.ts";
+import { parsePtyArgs } from "./pty/args.ts";
 import { sendDaemonRequest } from "./pty/client.ts";
 import { runDaemon } from "./pty/daemon.ts";
 import {
   formatListOutput,
   formatLogOutput,
   formatReproOutput,
+  formatScreenOutput,
   formatStatusOutput,
   formatStepOutput,
   PRIME_CARD,
+  PTY_HELP_TEXT,
 } from "./pty/format.ts";
 import {
   type DaemonRequest,
@@ -92,6 +94,7 @@ async function run(): Promise<number> {
         ...(action.idleMs !== undefined ? { idleMs: action.idleMs } : {}),
         ...(action.maxLines !== undefined ? { maxLines: action.maxLines } : {}),
         ...(action.maxBytes !== undefined ? { maxBytes: action.maxBytes } : {}),
+        ...(action.focusPane !== undefined ? { focusPane: action.focusPane } : {}),
       };
       break;
     }
@@ -109,6 +112,21 @@ async function run(): Promise<number> {
         ...(action.idleMs !== undefined ? { idleMs: action.idleMs } : {}),
         ...(action.maxLines !== undefined ? { maxLines: action.maxLines } : {}),
         ...(action.maxBytes !== undefined ? { maxBytes: action.maxBytes } : {}),
+        ...(action.focusPane !== undefined ? { focusPane: action.focusPane } : {}),
+        full: action.full,
+      };
+      break;
+    }
+    case "key": {
+      req = {
+        action: "key",
+        id: action.id,
+        keys: action.keys,
+        ...(action.timeoutMs !== undefined ? { timeoutMs: action.timeoutMs } : {}),
+        ...(action.idleMs !== undefined ? { idleMs: action.idleMs } : {}),
+        ...(action.maxLines !== undefined ? { maxLines: action.maxLines } : {}),
+        ...(action.maxBytes !== undefined ? { maxBytes: action.maxBytes } : {}),
+        ...(action.focusPane !== undefined ? { focusPane: action.focusPane } : {}),
         full: action.full,
       };
       break;
@@ -122,8 +140,25 @@ async function run(): Promise<number> {
         ...(action.idleMs !== undefined ? { idleMs: action.idleMs } : {}),
         ...(action.maxLines !== undefined ? { maxLines: action.maxLines } : {}),
         ...(action.maxBytes !== undefined ? { maxBytes: action.maxBytes } : {}),
+        ...(action.focusPane !== undefined ? { focusPane: action.focusPane } : {}),
         full: action.full,
       };
+      break;
+    }
+    case "screen": {
+      req = {
+        action: "screen",
+        id: action.id,
+        ...(action.pane !== undefined ? { pane: action.pane } : {}),
+        ...(action.startLine !== undefined ? { startLine: action.startLine } : {}),
+        ...(action.endLine !== undefined ? { endLine: action.endLine } : {}),
+        full: action.full,
+        rawGrid: action.rawGrid,
+      };
+      break;
+    }
+    case "resize": {
+      req = { action: "resize", id: action.id, cols: action.cols, rows: action.rows };
       break;
     }
     case "interrupt": {
@@ -206,6 +241,21 @@ async function run(): Promise<number> {
     }
     case "repro": {
       process.stdout.write(`${formatReproOutput(resp.repro, action.format)}\n`);
+      return EXIT_OK;
+    }
+    case "screen": {
+      const rendered = formatScreenOutput(resp.screen, action.format);
+      if (rendered.length > 0) {
+        process.stdout.write(`${rendered}\n`);
+      }
+      return EXIT_OK;
+    }
+    case "resize": {
+      if (action.format === "json") {
+        process.stdout.write(`${JSON.stringify(resp)}\n`);
+      } else {
+        process.stdout.write(`@RESIZE id=${resp.id} cols=${resp.cols} rows=${resp.rows}\n`);
+      }
       return EXIT_OK;
     }
     case "status": {

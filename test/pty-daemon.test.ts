@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { resolveLogDir, type StepResponse } from "../src/pty/protocol.ts";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
 const BIN_PATH = path.join(ROOT_DIR, "dist", "cm-pty");
 const CLI_ENTRY = path.join(ROOT_DIR, "src", "pty-cli.ts");
-const TMP_BASE = process.env.TMPDIR ?? "/home/ebt/.cache/agy-tmp";
-const SOCKET_PATH = path.join(TMP_BASE, `cm-pty-test-${process.pid}-${Date.now()}.sock`);
+const TMP_BASE = os.tmpdir();
+const SOCKET_PATH = path.join(TMP_BASE, `cmpd-${process.pid}-${Date.now() % 100000}.sock`);
 const LOG_DIR = resolveLogDir(SOCKET_PATH);
 
 const HAS_GDB = Bun.which("gdb") !== null;
@@ -216,7 +217,7 @@ describe("cm-pty daemon & live debugger integration", () => {
     expect(ver.exitCode).toBe(0);
     expect(ver.stdout.toString()).toContain("cm-pty 0.1.0");
 
-    const binSock = path.join(TMP_BASE, `cm-pty-bin-${process.pid}-${Date.now()}.sock`);
+    const binSock = path.join(TMP_BASE, `cmpb-${process.pid}-${Date.now() % 100000}.sock`);
     const binLogDir = resolveLogDir(binSock);
     const runBin = (args: readonly string[]) =>
       Bun.spawnSync([BIN_PATH, "--socket", binSock, ...args], {
@@ -231,9 +232,9 @@ describe("cm-pty daemon & live debugger integration", () => {
         "--id",
         "b1",
         "--",
-        "sh",
+        "bash",
         "-c",
-        "PS1='B> ' exec sh --norc --noprofile -i",
+        "BASH_SILENCE_DEPRECATION_WARNING=1 PS1='B> ' exec bash --norc --noprofile -i",
       ]);
       expect(open.exitCode).toBe(0);
       const send = runBin(["send", "b1", "echo COMPILED_OK", "--bare"]);
