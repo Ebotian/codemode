@@ -1,0 +1,669 @@
+{
+  "acyclic": true,
+  "cycles": [],
+  "generator": "ts-import",
+  "nodes": {
+    "src/cli.ts": {
+      "deps": [
+        "src/cli/args.ts",
+        "src/cli/explain.ts",
+        "src/cli/selftest.ts",
+        "src/core/config.ts",
+        "src/core/diagnostic.ts",
+        "src/core/engine.ts",
+        "src/version.ts"
+      ],
+      "files": [
+        "src/cli.ts"
+      ],
+      "kind": "module"
+    },
+    "src/cli/args.ts": {
+      "deps": [
+        "src/core/codes.ts",
+        "src/version.ts"
+      ],
+      "files": [
+        "src/cli/args.ts"
+      ],
+      "kind": "module"
+    },
+    "src/cli/explain.ts": {
+      "deps": [
+        "src/core/codes.ts"
+      ],
+      "files": [
+        "src/cli/explain.ts"
+      ],
+      "kind": "module"
+    },
+    "src/cli/selftest.ts": {
+      "deps": [
+        "src/core/boundary.ts",
+        "src/core/codes.ts",
+        "src/core/config.ts",
+        "src/core/diagnostic.ts",
+        "src/core/engine.ts",
+        "src/version.ts"
+      ],
+      "files": [
+        "src/cli/selftest.ts"
+      ],
+      "kind": "module"
+    },
+    "src/core/boundary.ts": {
+      "deps": [
+        "src/core/config.ts"
+      ],
+      "files": [
+        "src/core/boundary.ts"
+      ],
+      "kind": "module"
+    },
+    "src/core/codes.ts": {
+      "deps": [],
+      "files": [
+        "src/core/codes.ts"
+      ],
+      "kind": "module"
+    },
+    "src/core/config.ts": {
+      "deps": [
+        "src/core/codes.ts",
+        "src/core/diagnostic.ts"
+      ],
+      "files": [
+        "src/core/config.ts"
+      ],
+      "kind": "module"
+    },
+    "src/core/diagnostic.ts": {
+      "deps": [
+        "src/core/codes.ts"
+      ],
+      "files": [
+        "src/core/diagnostic.ts"
+      ],
+      "kind": "module"
+    },
+    "src/core/engine.ts": {
+      "deps": [
+        "src/core/boundary.ts",
+        "src/core/codes.ts",
+        "src/core/config.ts",
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/unwrap.ts",
+        "src/rules/code.ts",
+        "src/rules/shell-boundary.ts",
+        "src/rules/shell-hygiene.ts",
+        "src/rules/shell-toolchain.ts"
+      ],
+      "files": [
+        "src/core/engine.ts"
+      ],
+      "kind": "module"
+    },
+    "src/core/pragma.ts": {
+      "deps": [
+        "src/core/codes.ts",
+        "src/core/diagnostic.ts"
+      ],
+      "files": [
+        "src/core/pragma.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/ast.ts": {
+      "deps": [
+        "src/core/diagnostic.ts"
+      ],
+      "files": [
+        "src/frontends/shell/ast.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/lexer-cursor.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts"
+      ],
+      "files": [
+        "src/frontends/shell/lexer-cursor.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/lexer-quotes.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts",
+        "src/frontends/shell/lexer-cursor.ts"
+      ],
+      "files": [
+        "src/frontends/shell/lexer-quotes.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/lexer.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts",
+        "src/frontends/shell/lexer-cursor.ts",
+        "src/frontends/shell/lexer-quotes.ts"
+      ],
+      "files": [
+        "src/frontends/shell/lexer.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/parser-compound.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts",
+        "src/frontends/shell/lexer.ts"
+      ],
+      "files": [
+        "src/frontends/shell/parser-compound.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/parser.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts",
+        "src/frontends/shell/lexer.ts",
+        "src/frontends/shell/parser-compound.ts"
+      ],
+      "files": [
+        "src/frontends/shell/parser.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/unwrap.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts",
+        "src/frontends/shell/parser.ts",
+        "src/frontends/shell/wrappers.ts"
+      ],
+      "files": [
+        "src/frontends/shell/unwrap.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/shell/wrappers.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts"
+      ],
+      "files": [
+        "src/frontends/shell/wrappers.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/ts/analyzer.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/ts/helpers.ts"
+      ],
+      "files": [
+        "src/frontends/ts/analyzer.ts"
+      ],
+      "kind": "module"
+    },
+    "src/frontends/ts/helpers.ts": {
+      "deps": [
+        "src/core/diagnostic.ts"
+      ],
+      "files": [
+        "src/frontends/ts/helpers.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty-cli.ts": {
+      "deps": [
+        "src/pty/args.ts",
+        "src/pty/client.ts",
+        "src/pty/daemon.ts",
+        "src/pty/format.ts",
+        "src/pty/protocol.ts",
+        "src/pty/selftest.ts"
+      ],
+      "files": [
+        "src/pty-cli.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/args-helpers.ts": {
+      "deps": [
+        "src/pty/protocol.ts"
+      ],
+      "files": [
+        "src/pty/args-helpers.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/args.ts": {
+      "deps": [
+        "src/pty/args-helpers.ts",
+        "src/pty/protocol.ts"
+      ],
+      "files": [
+        "src/pty/args.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/client.ts": {
+      "deps": [
+        "src/pty/protocol.ts"
+      ],
+      "files": [
+        "src/pty/client.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/daemon.ts": {
+      "deps": [
+        "src/pty/profiles.ts",
+        "src/pty/protocol.ts",
+        "src/pty/session.ts"
+      ],
+      "files": [
+        "src/pty/daemon.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/diff-debugger.ts": {
+      "deps": [],
+      "files": [
+        "src/pty/diff-debugger.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/format.ts": {
+      "deps": [
+        "src/pty/protocol.ts",
+        "src/pty/tui-extract.ts"
+      ],
+      "files": [
+        "src/pty/format.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/keys.ts": {
+      "deps": [],
+      "files": [
+        "src/pty/keys.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/profiles.ts": {
+      "deps": [
+        "src/pty/protocol.ts"
+      ],
+      "files": [
+        "src/pty/profiles.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/protocol.ts": {
+      "deps": [
+        "src/version.ts"
+      ],
+      "files": [
+        "src/pty/protocol.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/sanitize.ts": {
+      "deps": [],
+      "files": [
+        "src/pty/sanitize.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/selftest.ts": {
+      "deps": [
+        "src/pty/client.ts",
+        "src/pty/daemon.ts",
+        "src/pty/diff-debugger.ts",
+        "src/pty/protocol.ts",
+        "src/pty/sanitize.ts",
+        "src/pty/tui-diff.ts",
+        "src/pty/tui-extract.ts",
+        "src/pty/vt100.ts"
+      ],
+      "files": [
+        "src/pty/selftest.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/session-helpers.ts": {
+      "deps": [
+        "src/pty/diff-debugger.ts",
+        "src/pty/format.ts",
+        "src/pty/protocol.ts",
+        "src/pty/sanitize.ts",
+        "src/pty/tui-diff.ts",
+        "src/pty/tui-extract.ts",
+        "src/pty/vt100.ts"
+      ],
+      "files": [
+        "src/pty/session-helpers.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/session.ts": {
+      "deps": [
+        "src/pty/diff-debugger.ts",
+        "src/pty/keys.ts",
+        "src/pty/profiles.ts",
+        "src/pty/protocol.ts",
+        "src/pty/sanitize.ts",
+        "src/pty/session-helpers.ts",
+        "src/pty/tui-diff.ts",
+        "src/pty/vt100.ts"
+      ],
+      "files": [
+        "src/pty/session.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/tui-bayes.ts": {
+      "deps": [],
+      "files": [
+        "src/pty/tui-bayes.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/tui-diff.ts": {
+      "deps": [
+        "src/pty/tui-bayes.ts",
+        "src/pty/tui-extract.ts"
+      ],
+      "files": [
+        "src/pty/tui-diff.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/tui-extract.ts": {
+      "deps": [
+        "src/pty/sanitize.ts",
+        "src/pty/vt100.ts"
+      ],
+      "files": [
+        "src/pty/tui-extract.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/vt100-cells.ts": {
+      "deps": [],
+      "files": [
+        "src/pty/vt100-cells.ts"
+      ],
+      "kind": "module"
+    },
+    "src/pty/vt100.ts": {
+      "deps": [
+        "src/pty/vt100-cells.ts"
+      ],
+      "files": [
+        "src/pty/vt100.ts"
+      ],
+      "kind": "module"
+    },
+    "src/rules/code.ts": {
+      "deps": [
+        "src/core/config.ts",
+        "src/core/diagnostic.ts",
+        "src/core/pragma.ts",
+        "src/frontends/ts/analyzer.ts"
+      ],
+      "files": [
+        "src/rules/code.ts"
+      ],
+      "kind": "module"
+    },
+    "src/rules/shell-boundary.ts": {
+      "deps": [
+        "src/core/boundary.ts",
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/ast.ts",
+        "src/frontends/shell/unwrap.ts"
+      ],
+      "files": [
+        "src/rules/shell-boundary.ts"
+      ],
+      "kind": "module"
+    },
+    "src/rules/shell-hygiene.ts": {
+      "deps": [
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/unwrap.ts"
+      ],
+      "files": [
+        "src/rules/shell-hygiene.ts"
+      ],
+      "kind": "module"
+    },
+    "src/rules/shell-toolchain.ts": {
+      "deps": [
+        "src/core/codes.ts",
+        "src/core/config.ts",
+        "src/core/diagnostic.ts",
+        "src/frontends/shell/unwrap.ts"
+      ],
+      "files": [
+        "src/rules/shell-toolchain.ts"
+      ],
+      "kind": "module"
+    },
+    "src/version.ts": {
+      "deps": [],
+      "files": [
+        "src/version.ts"
+      ],
+      "kind": "module"
+    },
+    "suite:test/cli.test.ts": {
+      "deps": [
+        "src/version.ts"
+      ],
+      "files": [
+        "test/cli.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "CLI"
+    },
+    "suite:test/codemode-bridge.test.ts": {
+      "deps": [
+        "src/core/boundary.ts",
+        "src/core/config.ts",
+        "src/core/engine.ts"
+      ],
+      "files": [
+        "test/codemode-bridge.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "CODEMODE-BRIDGE"
+    },
+    "suite:test/corpus-replay.test.ts": {
+      "deps": [
+        "src/core/boundary.ts",
+        "src/core/config.ts",
+        "src/core/engine.ts"
+      ],
+      "files": [
+        "test/corpus-replay.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "CORPUS-REPLAY"
+    },
+    "suite:test/pairs-code.test.ts": {
+      "deps": [
+        "src/core/codes.ts",
+        "src/core/config.ts",
+        "src/core/engine.ts"
+      ],
+      "files": [
+        "test/pairs-code.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "PAIRS-CODE"
+    },
+    "suite:test/pairs-shell.test.ts": {
+      "deps": [
+        "src/core/boundary.ts",
+        "src/core/codes.ts",
+        "src/core/config.ts",
+        "src/core/engine.ts"
+      ],
+      "files": [
+        "test/pairs-shell.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "PAIRS-SHELL"
+    },
+    "suite:test/pty-bayes-formal.test.ts": {
+      "deps": [
+        "src/pty/tui-bayes.ts"
+      ],
+      "files": [
+        "test/pty-bayes-formal.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "PTY-BAYES-FORMAL"
+    },
+    "suite:test/pty-daemon.test.ts": {
+      "deps": [
+        "src/pty/protocol.ts"
+      ],
+      "files": [
+        "test/pty-daemon.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "PTY-DAEMON"
+    },
+    "suite:test/pty-sanitize.test.ts": {
+      "deps": [
+        "src/pty/diff-debugger.ts",
+        "src/pty/profiles.ts",
+        "src/pty/sanitize.ts"
+      ],
+      "files": [
+        "test/pty-sanitize.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "PTY-SANITIZE"
+    },
+    "suite:test/pty-tui.test.ts": {
+      "deps": [
+        "src/pty/keys.ts",
+        "src/pty/protocol.ts",
+        "src/pty/tui-diff.ts",
+        "src/pty/tui-extract.ts",
+        "src/pty/vt100.ts"
+      ],
+      "files": [
+        "test/pty-tui.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "PTY-TUI"
+    },
+    "suite:test/shell-parser.test.ts": {
+      "deps": [
+        "src/frontends/shell/lexer.ts",
+        "src/frontends/shell/parser.ts",
+        "src/frontends/shell/unwrap.ts"
+      ],
+      "files": [
+        "test/shell-parser.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "SHELL-PARSER"
+    },
+    "suite:test/tddmathcheck.test.ts": {
+      "deps": [
+        "src/core/config.ts",
+        "src/core/engine.ts"
+      ],
+      "files": [
+        "test/tddmathcheck.test.ts"
+      ],
+      "kind": "suite",
+      "requirement": "TDDMATHCHECK"
+    }
+  },
+  "orphans": [
+    "src/cli.ts",
+    "src/cli/args.ts",
+    "src/cli/explain.ts",
+    "src/cli/selftest.ts",
+    "src/pty-cli.ts",
+    "src/pty/args-helpers.ts",
+    "src/pty/args.ts",
+    "src/pty/client.ts",
+    "src/pty/daemon.ts",
+    "src/pty/format.ts",
+    "src/pty/selftest.ts",
+    "src/pty/session-helpers.ts",
+    "src/pty/session.ts"
+  ],
+  "schema": 1,
+  "topo_order": [
+    "src/core/codes.ts",
+    "src/cli/explain.ts",
+    "src/core/diagnostic.ts",
+    "src/core/config.ts",
+    "src/core/boundary.ts",
+    "src/core/pragma.ts",
+    "src/frontends/shell/ast.ts",
+    "src/frontends/shell/lexer-cursor.ts",
+    "src/frontends/shell/lexer-quotes.ts",
+    "src/frontends/shell/lexer.ts",
+    "src/frontends/shell/parser-compound.ts",
+    "src/frontends/shell/parser.ts",
+    "src/frontends/shell/wrappers.ts",
+    "src/frontends/shell/unwrap.ts",
+    "src/frontends/ts/helpers.ts",
+    "src/frontends/ts/analyzer.ts",
+    "src/pty/diff-debugger.ts",
+    "src/pty/keys.ts",
+    "src/pty/sanitize.ts",
+    "src/pty/tui-bayes.ts",
+    "src/pty/vt100-cells.ts",
+    "src/pty/vt100.ts",
+    "src/pty/tui-extract.ts",
+    "src/pty/tui-diff.ts",
+    "src/rules/code.ts",
+    "src/rules/shell-boundary.ts",
+    "src/rules/shell-hygiene.ts",
+    "src/rules/shell-toolchain.ts",
+    "src/core/engine.ts",
+    "src/version.ts",
+    "src/cli/args.ts",
+    "src/cli/selftest.ts",
+    "src/cli.ts",
+    "src/pty/protocol.ts",
+    "src/pty/args-helpers.ts",
+    "src/pty/args.ts",
+    "src/pty/client.ts",
+    "src/pty/format.ts",
+    "src/pty/profiles.ts",
+    "src/pty/session-helpers.ts",
+    "src/pty/session.ts",
+    "src/pty/daemon.ts",
+    "src/pty/selftest.ts",
+    "src/pty-cli.ts",
+    "suite:test/cli.test.ts",
+    "suite:test/codemode-bridge.test.ts",
+    "suite:test/corpus-replay.test.ts",
+    "suite:test/pairs-code.test.ts",
+    "suite:test/pairs-shell.test.ts",
+    "suite:test/pty-bayes-formal.test.ts",
+    "suite:test/pty-daemon.test.ts",
+    "suite:test/pty-sanitize.test.ts",
+    "suite:test/pty-tui.test.ts",
+    "suite:test/shell-parser.test.ts",
+    "suite:test/tddmathcheck.test.ts"
+  ]
+}

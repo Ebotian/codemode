@@ -1,0 +1,9 @@
+@TDDMC   Contract-locked verification driver. Read .tddmc/run/brief.txt or run:
+@CMD     tddmathcheck brief <profile> | verify <profile> | gate <profile> | trace <profile> <REQ>
+@RULE    Edit @RW files only. Never edit @RO, tests, lockfiles, or .tddmc/.
+@POLICY
+  PASS         -> @ACTION DONE (stop; report pass)
+  MC403        -> @ACTION EDIT_RW_AND_VERIFY (fix @FAIL in @RW, run verify <profile>)
+  MC404        -> @ACTION RUN_VERIFY (stale evidence; run verify <profile>)
+  MC407        -> @ACTION BREAK_CYCLE (remove @CYCLE import in @RW, run verify <profile>)
+  MC301|MC302  -> @ACTION STOP_HUMAN_REVIEW (contract/catalog drift; stop & report to human)

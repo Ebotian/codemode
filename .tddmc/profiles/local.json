@@ -1,0 +1,27 @@
+{
+  "matrix": {
+    "file": ".tddmc/matrix.json",
+    "required": [
+      "PTY-BAYES-FORMAL",
+      "CLI",
+      "CORPUS-REPLAY",
+      "PAIRS-SHELL",
+      "CODEMODE-BRIDGE",
+      "TDDMATHCHECK",
+      "SHELL-PARSER",
+      "PAIRS-CODE",
+      "PTY-DAEMON",
+      "PTY-TUI",
+      "PTY-SANITIZE"
+    ],
+    "retired": ".tddmc/retired.jsonl",
+    "sha256": "d659f20b56310a31bcb778ce6ff007adda8273922077d21994103bec2f999d65"
+  },
+  "requires": {
+    "unit": {
+      "kind": "tested",
+      "pin": "69c66516f79495692107f7d4d98802ce6e27572d3e9ff7226059ed1e2d319f27"
+    }
+  },
+  "schema": 1
+}

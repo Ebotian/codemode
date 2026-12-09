@@ -1,0 +1,146 @@
+{
+  "schema": 2,
+  "scope": "unit",
+  "suites": {
+    "test/cli.test.ts": {
+      "cases": [
+        "supports --help, --version, --selftest, and explain with exit 0",
+        "returns exit 2 on gate block and exit 0 on pass, with --json parity",
+        "returns exit 3 on usage or invalid config errors"
+      ],
+      "req": [
+        "CLI"
+      ]
+    },
+    "test/codemode-bridge.test.ts": {
+      "cases": [
+        "unwraps nested bash -c and timeout sh -c wrappers",
+        "penetrates bun -e and node -e inline JS/TS",
+        "penetrates python3 heredoc and -c scripts",
+        "penetrates codemode TS scripts calling bash(...) and catches E104/E105",
+        "allows clean static codemode calls and typed waits"
+      ],
+      "req": [
+        "CODEMODE-BRIDGE"
+      ]
+    },
+    "test/corpus-replay.test.ts": {
+      "cases": [
+        "evaluates real Flash agent commands with zero crashes and inspects E004 rate"
+      ],
+      "req": [
+        "CORPUS-REPLAY"
+      ]
+    },
+    "test/pairs-code.test.ts": {
+      "cases": [
+        "E401: empty catch vs handled catch",
+        "E402: as any vs typed assertion",
+        "E403: @ts-ignore vs @ts-expect-error (and ignores string literals)",
+        "W404: numeric setTimeout >= 500ms warns vs short or signal-driven",
+        "W405: oversized file warns vs within limit",
+        "E001/E002/E003/W001 pragma diagnostics and cm-next/cm-push/cm-pop",
+        "ignores pragma-looking text inside string literals",
+        "Clang severity overrides and hard-error immutability"
+      ],
+      "req": [
+        "PAIRS-CODE"
+      ]
+    },
+    "test/pairs-shell.test.ts": {
+      "cases": [
+        "E004: malformed syntax vs valid syntax",
+        "E101: sleep and polling loop vs direct readiness check",
+        "E102: --no-verify and --force vs clean commit and --force-with-lease",
+        "E103: destructive rm/reset/clean vs targeted safe actions",
+        "E106: pipefail masking on fallible producer vs pipefail or ls",
+        "E201: dormant without uv.lock, active with uv.lock and AST rewrite",
+        "E202: dormant without bun.lock, active with bun.lock and AST rewrite",
+        "W203: grep/find/sed emit warning vs rg/fd/sd",
+        "E301/E302: redirects, sed -i, and cd-tracked writes vs subject edits",
+        "E303: tddmathcheck approve vs gate"
+      ],
+      "req": [
+        "PAIRS-SHELL"
+      ]
+    },
+    "test/pty-bayes-formal.test.ts": {
+      "cases": [
+        "Theorem 1: probability & surprisal domain invariant across 2000 stochastic updates",
+        "Theorem 2: asymptotic suppression of high-frequency background jitter (zero regex)",
+        "Theorem 3: strict monotonicity of rare-event surprisal over stationary horizon",
+        "Theorem 4: causal action separation (action-coupled field > noisy field)",
+        "Theorem 5: bounded-error losslessness under slow monotonic drift (error-feedback)",
+        "Theorem 6: non-stationary regime adaptation recovers sensitivity after noise stops",
+        "Theorem 7: real-time throughput headroom (> 4000 Hz on 200-field frames) & numeric parsing"
+      ],
+      "req": [
+        "PTY-BAYES-FORMAL"
+      ]
+    },
+    "test/pty-daemon.test.ts": {
+      "cases": [
+        "supports --prime, --version, and --selftest standalone flags",
+        "auto-spawns shared daemon and runs stateful python REPL with pipe, log, and repro",
+        "drives live gdb session with sentinel prompt and SIGINT interrupt",
+        "drives live pwndbg session and emits @REG_DELTA on step",
+        "detects alternate screen TUI entry cleanly",
+        "compiled standalone dist/cm-pty binary works end-to-end"
+      ],
+      "req": [
+        "PTY-DAEMON"
+      ]
+    },
+    "test/pty-sanitize.test.ts": {
+      "cases": [
+        "strips ANSI, OSC, readline markers, resolves CR/BS, and transliterates to ASCII",
+        "detects alternate screen enter and exit transitions accurately",
+        "collapses repeated lines and truncates over budget with log inspection hint",
+        "compresses pwndbg/gef register panels into high-entropy @REG_DELTA diffs",
+        "diffs @STACK slots, folds partial @BT frame 0 changes, and parses GEF code:x86:64",
+        "resolves debugger profiles automatically with anti-hang flags"
+      ],
+      "req": [
+        "PTY-SANITIZE"
+      ]
+    },
+    "test/pty-tui.test.ts": {
+      "cases": [
+        "encodes symbolic keys in normal and DECCKM app-cursor modes",
+        "extracts @SEL, @ALERT, @KEYS, Braille [chart], and splits 2D @PANE grids cleanly",
+        "detects primary-screen TUIs (CUP + hide cursor) without ?1049h",
+        "drives live ncdu session with @SEL, @TUI_DELTA, screen --full, and key q",
+        "drives live htop session with @KEYS, resize, and F10 quit",
+        "drives live top (no alt-screen) cleanly",
+        "drives live tracexec tui without timing out on high-frequency ticks",
+        "drives live less and gdb -tui cleanly"
+      ],
+      "req": [
+        "PTY-TUI"
+      ]
+    },
+    "test/shell-parser.test.ts": {
+      "cases": [
+        "parses pipes, lists, and redirects cleanly",
+        "captures quoted heredoc without lexing python body as shell",
+        "extracts inline python heredoc and -c scripts",
+        "parses for, while, if, case, and subshell compound blocks",
+        "tracks cd across command chains and reverts on cd -",
+        "parses command substitutions $(...) and backticks",
+        "handles brace groups and find -exec {} without misparsing",
+        "never throws on malformed shell syntax and emits E004"
+      ],
+      "req": [
+        "SHELL-PARSER"
+      ]
+    },
+    "test/tddmathcheck.test.ts": {
+      "cases": [
+        "discovers .tddmc sidecar contracts, contract_globs, and evidence while allowing subjects"
+      ],
+      "req": [
+        "TDDMATHCHECK"
+      ]
+    }
+  }
+}

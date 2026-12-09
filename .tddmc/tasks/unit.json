@@ -1,0 +1,48 @@
+{
+  "assumptions": [
+    "Tests execute cleanly in staged isolation with read-only dependency mounts."
+  ],
+  "backend": "junit",
+  "contracts": [
+    "package.json",
+    "tsconfig.json",
+    "test/**/*.test.ts",
+    ".tddmc/inventories/unit.json"
+  ],
+  "env": [
+    "PATH",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR"
+  ],
+  "id": "unit",
+  "params": {
+    "command": "bun run typecheck && bun run build && ./dist/cm --selftest && ./dist/cm-pty --selftest && ./dist/cm lint src test --strict && bun test --reporter=junit --reporter-outfile=junit.xml",
+    "inventory": ".tddmc/inventories/unit.json",
+    "report_file": "junit.xml",
+    "scope": "unit"
+  },
+  "schema": 1,
+  "scope": {
+    "coverage": "complete",
+    "ecosystem": "bun"
+  },
+  "seconds": 120,
+  "statement": "All adopted test suites in bun are accounted for and pass.",
+  "subjects": [
+    "src/**/*.ts",
+    "!test/**",
+    "!tests/**",
+    "!**/*.test.*",
+    "!**/*.spec.*"
+  ],
+  "tools": [
+    "bash",
+    "timeout",
+    "bun"
+  ],
+  "workspace_links": [
+    "node_modules",
+    "README.md"
+  ]
+}

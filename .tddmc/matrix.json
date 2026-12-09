@@ -1,0 +1,54 @@
+{
+  "columns": {
+    "unit": {
+      "inventory": ".tddmc/inventories/unit.json"
+    }
+  },
+  "requirements": [
+    {
+      "id": "PTY-BAYES-FORMAL",
+      "title": "Suite test/pty-bayes-formal.test.ts (7 cases)"
+    },
+    {
+      "id": "CLI",
+      "title": "Suite test/cli.test.ts (3 cases)"
+    },
+    {
+      "id": "CORPUS-REPLAY",
+      "title": "Suite test/corpus-replay.test.ts (1 case)"
+    },
+    {
+      "id": "PAIRS-SHELL",
+      "title": "Suite test/pairs-shell.test.ts (10 cases)"
+    },
+    {
+      "id": "CODEMODE-BRIDGE",
+      "title": "Suite test/codemode-bridge.test.ts (5 cases)"
+    },
+    {
+      "id": "TDDMATHCHECK",
+      "title": "Suite test/tddmathcheck.test.ts (1 case)"
+    },
+    {
+      "id": "SHELL-PARSER",
+      "title": "Suite test/shell-parser.test.ts (8 cases)"
+    },
+    {
+      "id": "PAIRS-CODE",
+      "title": "Suite test/pairs-code.test.ts (8 cases)"
+    },
+    {
+      "id": "PTY-DAEMON",
+      "title": "Suite test/pty-daemon.test.ts (6 cases)"
+    },
+    {
+      "id": "PTY-TUI",
+      "title": "Suite test/pty-tui.test.ts (9 cases)"
+    },
+    {
+      "id": "PTY-SANITIZE",
+      "title": "Suite test/pty-sanitize.test.ts (6 cases)"
+    }
+  ],
+  "schema": 1
+}
