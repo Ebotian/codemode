@@ -11,8 +11,9 @@ import {
   renderVerdictJson,
 } from "./core/diagnostic.ts";
 import { evaluateCommand, evaluateFile } from "./core/engine.ts";
+import { APP_VERSION } from "./version.ts";
 
-const CM_VERSION = "0.1.0";
+const CM_VERSION = APP_VERSION;
 const LINT_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".cm-cache"]);
 

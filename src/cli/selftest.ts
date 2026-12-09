@@ -3,6 +3,7 @@ import type { DiagnosticCode } from "../core/codes.ts";
 import { type CmConfig, DEFAULT_CONFIG } from "../core/config.ts";
 import { renderDiagnosticsAscii, type Verdict } from "../core/diagnostic.ts";
 import { evaluateCodemode, evaluateCommand, evaluateFile } from "../core/engine.ts";
+import { APP_VERSION } from "../version.ts";
 
 interface SelftestCase {
   readonly name: string;
@@ -320,7 +321,7 @@ const SELFTEST_CASES: readonly SelftestCase[] = [
 ];
 
 export function runSelftest(): { readonly ok: boolean; readonly output: string } {
-  const lines: string[] = ["cm 0.1.0  selftest"];
+  const lines: string[] = [`cm ${APP_VERSION}  selftest`];
   let failed = 0;
 
   for (const c of SELFTEST_CASES) {

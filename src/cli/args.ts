@@ -1,4 +1,5 @@
 import { type DiagnosticCode, isDiagnosticCode } from "../core/codes.ts";
+import { APP_VERSION } from "../version.ts";
 
 export type CliAction =
   | { readonly kind: "help" }
@@ -30,7 +31,7 @@ export type ParseCliResult =
   | { readonly ok: false; readonly error: string };
 
 export const HELP_TEXT = [
-  "cm 0.1.0 - deterministic agent policy and engineering-discipline gatekeeper",
+  `cm ${APP_VERSION} - deterministic agent policy and engineering-discipline gatekeeper`,
   "",
   "Usage:",
   "  cm [-C DIR] <command> [options] [-- <args>]",

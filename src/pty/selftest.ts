@@ -4,7 +4,7 @@ import path from "node:path";
 import { sendDaemonRequest } from "./client.ts";
 import { startDaemon } from "./daemon.ts";
 import { compressDebuggerOutput } from "./diff-debugger.ts";
-import { resolveLogDir } from "./protocol.ts";
+import { PTY_VERSION, resolveLogDir } from "./protocol.ts";
 import {
   collapseRepetitions,
   detectAltScreen,
@@ -37,7 +37,7 @@ export interface PtySelftestResult {
 }
 
 export async function runPtySelftest(): Promise<PtySelftestResult> {
-  const lines: string[] = ["cm-pty 0.1.0  selftest"];
+  const lines: string[] = [`cm-pty ${PTY_VERSION}  selftest`];
   const cases: { readonly name: string; readonly run: () => void | Promise<void> }[] = [
     {
       name: "sanitize ANSI, SOH/STX, CR overwrite, BS, and Unicode to pure ASCII",

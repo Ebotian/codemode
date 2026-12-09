@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveLogDir, type StepResponse } from "../src/pty/protocol.ts";
+import { PTY_VERSION, resolveLogDir, type StepResponse } from "../src/pty/protocol.ts";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
 const BIN_PATH = path.join(ROOT_DIR, "dist", "cm-pty");
@@ -65,7 +65,7 @@ describe("cm-pty daemon & live debugger integration", () => {
 
     const ver = runPtyCli(["--version"]);
     expect(ver.status).toBe(0);
-    expect(ver.stdout).toContain("cm-pty 0.1.0");
+    expect(ver.stdout).toContain(`cm-pty ${PTY_VERSION}`);
     expect(ver.stdout).toContain("driver sha256 ");
   });
 
@@ -215,7 +215,7 @@ describe("cm-pty daemon & live debugger integration", () => {
   test("compiled standalone dist/cm-pty binary works end-to-end", () => {
     const ver = Bun.spawnSync([BIN_PATH, "--version"], { stdout: "pipe", stderr: "pipe" });
     expect(ver.exitCode).toBe(0);
-    expect(ver.stdout.toString()).toContain("cm-pty 0.1.0");
+    expect(ver.stdout.toString()).toContain(`cm-pty ${PTY_VERSION}`);
 
     const binSock = path.join(TMP_BASE, `cmpb-${process.pid}-${Date.now() % 100000}.sock`);
     const binLogDir = resolveLogDir(binSock);

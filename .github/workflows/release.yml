@@ -1,0 +1,153 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify tag & full checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Setup Biome
+        uses: biomejs/setup-biome@v2
+        with:
+          version: "2.6.10"
+
+      - name: Verify tag matches package.json version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          TAG_VER="${TAG#v}"
+          PKG_VER="$(bun -e 'const p = await Bun.file("package.json").json(); console.log(p.version);')"
+          if [ "${TAG_VER}" != "${PKG_VER}" ]; then
+            echo "error: tag version '${TAG_VER}' does not match package.json '${PKG_VER}'" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Run full verification suite
+        run: bun run check
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: [verify]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+            bun_target: bun-linux-x64
+            native_test: true
+          - target: linux-arm64
+            os: ubuntu-latest
+            bun_target: bun-linux-arm64
+            native_test: false
+          - target: darwin-arm64
+            os: macos-latest
+            bun_target: bun-darwin-arm64
+            native_test: true
+          - target: darwin-x64
+            os: macos-latest
+            bun_target: bun-darwin-x64
+            native_test: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Compile standalone binaries
+        env:
+          BUN_TARGET: ${{ matrix.bun_target }}
+        run: |
+          mkdir -p release-stage
+          bun build src/cli.ts --compile --target="${BUN_TARGET}" --outfile "release-stage/cm"
+          bun build src/pty-cli.ts --compile --target="${BUN_TARGET}" --outfile "release-stage/cm-pty"
+
+      - name: Smoke-test native binaries
+        if: matrix.native_test
+        run: |
+          ./release-stage/cm --version
+          ./release-stage/cm --selftest
+          ./release-stage/cm-pty --version
+          ./release-stage/cm-pty --selftest
+          ./release-stage/cm lint src test scripts --strict
+
+      - name: Package release archive
+        env:
+          TAG: ${{ github.ref_name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          cp LICENSE COPYING README.md release-stage/
+          tar -czf "codemode-${TAG}-${TARGET}.tar.gz" -C release-stage .
+
+      - name: Upload archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codemode-${{ matrix.target }}
+          path: codemode-${{ github.ref_name }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Compute SHA256SUMS.txt
+        run: |
+          cd release-assets
+          LC_ALL=C sha256sum codemode-*.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          extra_flags=""
+          case "${TAG}" in
+            *-*) extra_flags="--prerelease" ;;
+          esac
+          # shellcheck disable=SC2086
+          gh release create "${TAG}" \
+            release-assets/codemode-*.tar.gz \
+            release-assets/SHA256SUMS.txt \
+            --verify-tag \
+            --title "codemode ${TAG}" \
+            --generate-notes \
+            ${extra_flags}

@@ -15,7 +15,9 @@
     "build:pty": "bun build src/pty-cli.ts --compile --outfile dist/cm-pty",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "lint:biome": "biome check src test",
+    "lint:biome": "biome check src test scripts",
+    "check": "bun run scripts/check.ts",
+    "release": "bun run scripts/release.ts",
     "selftest": "bun run src/cli.ts --selftest",
     "selftest:pty": "bun run src/pty-cli.ts --selftest"
   },

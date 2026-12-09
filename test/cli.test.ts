@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { APP_VERSION } from "../src/version.ts";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
 const TEMP_DIRS: string[] = [];
@@ -43,7 +44,7 @@ describe("cm CLI contract", () => {
 
     const ver = runCm(["--version"]);
     expect(ver.exitCode).toBe(0);
-    expect(ver.stdout).toContain("cm 0.1.0");
+    expect(ver.stdout).toContain(`cm ${APP_VERSION}`);
     expect(ver.stdout).toContain("driver sha256 ");
 
     const self = runCm(["--selftest"]);

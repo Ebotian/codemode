@@ -1,7 +1,8 @@
 import os from "node:os";
 import path from "node:path";
+import { APP_VERSION } from "../version.ts";
 
-export const PTY_VERSION = "0.1.0";
+export const PTY_VERSION = APP_VERSION;
 
 export const EXIT_OK = 0;
 export const EXIT_RUNTIME = 1;

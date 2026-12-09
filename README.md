@@ -12,6 +12,17 @@ A pure-TypeScript, zero-native-dependency deterministic policy and engineering-d
 
 ## Quick Start
 
+### Prebuilt GitHub Release binaries
+
+Download the archive for your platform (`linux-x64`, `linux-arm64`, `darwin-arm64`, or `darwin-x64`) and verify its checksum from the [GitHub Releases](https://github.com/Ebotian/codemode/releases) page:
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+tar -xzf codemode-vX.Y.Z-linux-x64.tar.gz -C /usr/local/bin cm cm-pty
+```
+
+### Build from source
+
 ```bash
 bun install
 bun run build
@@ -73,15 +84,18 @@ bash:1:1-38: error[E106]: pipeline masks exit code of 'g++' without pipefail 'g+
 - `3`: usage or configuration error
 - `1`: unexpected internal error
 
-## Development Verification
+## Development Verification & Release Automation
+
+Run the full deterministic verification suite (typecheck, Biome, binary compilation, both `--selftest` binaries, `./dist/cm lint src test scripts --strict`, `bun test`, version parity, and `actionlint`):
 
 ```bash
-bun run typecheck
-bun run lint:biome
-bun test
-bun run build
-./dist/cm --selftest
-./dist/cm lint src test --strict
+bun run check
+```
+
+To bump the single-source version (`package.json`), re-verify binaries and tests, create commit + annotated tag `vX.Y.Z`, and push to `origin` (which triggers `.github/workflows/release.yml` to build all 4 targets and publish the GitHub Release):
+
+```bash
+bun run release <patch|minor|major|X.Y.Z> [--dry-run] [--no-push]
 ```
 
 ## License
