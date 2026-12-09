@@ -87,6 +87,14 @@ describe("cm-pty daemon & live debugger integration", () => {
     expect(s2.status).toBe(0);
     expect(s2.stdout.trim()).toBe("42");
 
+    // Verify PTY child runs in its own session/PGID rather than sharing the daemon's
+    const pgidCheck = runPtyCli(
+      ["send", "py1", "--bare"],
+      "import os; print(os.getpid() == os.getpgrp())\n",
+    );
+    expect(pgidCheck.status).toBe(0);
+    expect(pgidCheck.stdout.trim()).toBe("True");
+
     // Multi-line output truncation + progressive disclosure via `log`
     const s3 = runPtyCli([
       "send",

@@ -105,6 +105,7 @@ export class PtySession {
 
     this.proc = Bun.spawn([...opts.profile.argv], {
       terminal: this.terminal,
+      detached: true,
       cwd: opts.cwd,
       env: { ...process.env, ...opts.profile.env },
     });
