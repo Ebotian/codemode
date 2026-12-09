@@ -161,34 +161,47 @@ export function buildBoundaryContext(
     const foundRoot = findUpwardTddRoot(absRoot);
     if (foundRoot !== null) {
       tddRoot = foundRoot;
-      const proc = Bun.spawnSync(["tddmathcheck", "-C", tddRoot, "scope", "--json"], {
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      if (proc.exitCode === 0) {
-        const parsed = parseTddScopeJson(proc.stdout.toString());
-        if (parsed !== null) {
-          for (const p of parsed.readonly_paths) {
-            tddReadonly.add(p);
-          }
-          for (const d of parsed.evidence_dirs) {
-            tddPrefixes.push(d);
-          }
-          for (const g of parsed.contract_globs) {
-            tddContractGlobs.push(g);
-          }
-          if (!tddPrefixes.includes(".tddmc")) {
-            tddPrefixes.push(".tddmc");
-          }
-        } else if (tddMode === "required") {
-          return { ok: false, error: "tddmathcheck scope --json returned invalid payload" };
+      tddPrefixes.push(".tddmc");
+      const tddBin = Bun.which("tddmathcheck");
+      if (tddBin === null) {
+        if (tddMode === "required") {
+          return { ok: false, error: "tddmathcheck binary not found in PATH" };
         }
-      } else if (tddMode === "required") {
-        const errText = proc.stderr.toString().trim();
-        return {
-          ok: false,
-          error: `tddmathcheck scope --json failed (exit ${proc.exitCode}): ${errText}`,
-        };
+      } else {
+        let proc: ReturnType<typeof Bun.spawnSync> | null = null;
+        try {
+          proc = Bun.spawnSync([tddBin, "-C", tddRoot, "scope", "--json"], {
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+        } catch (err) {
+          if (tddMode === "required") {
+            const msg = err instanceof Error ? err.message : String(err);
+            return { ok: false, error: `tddmathcheck scope --json failed to spawn: ${msg}` };
+          }
+        }
+        if (proc !== null && proc.exitCode === 0) {
+          const parsed = parseTddScopeJson((proc.stdout ?? "").toString());
+          if (parsed !== null) {
+            for (const p of parsed.readonly_paths) {
+              tddReadonly.add(p);
+            }
+            for (const d of parsed.evidence_dirs) {
+              tddPrefixes.push(d);
+            }
+            for (const g of parsed.contract_globs) {
+              tddContractGlobs.push(g);
+            }
+          } else if (tddMode === "required") {
+            return { ok: false, error: "tddmathcheck scope --json returned invalid payload" };
+          }
+        } else if (proc !== null && tddMode === "required") {
+          const errText = (proc.stderr ?? "").toString().trim();
+          return {
+            ok: false,
+            error: `tddmathcheck scope --json failed (exit ${proc.exitCode}): ${errText}`,
+          };
+        }
       }
     } else if (tddMode === "required") {
       return {
