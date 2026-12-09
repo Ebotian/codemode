@@ -1,6 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { compressDebuggerOutput, type DebuggerSnapshot } from "./diff-debugger.ts";
 import { renderScreenSlice } from "./format.ts";
+import { type ResolvedProfile, resolveExpectRegex } from "./profiles.ts";
 import type {
   LogResponse,
   ResolvedProfileName,
@@ -16,6 +17,7 @@ import type { VtSnapshot } from "./vt100.ts";
 
 export interface WaitDeltaOptions {
   readonly promptRegex: RegExp | null;
+  readonly fallbackPromptRegex?: RegExp | null;
   readonly timeoutMs: number;
   readonly idleMs: number;
   readonly requireInitialByte: boolean;
@@ -81,12 +83,12 @@ export function waitForStreamDelta(
       resolve({ timedOut, exited: src.isEof() || src.getExitCode() !== null });
     };
 
-    const armIdleTimer = (delay = idleDelayMs): void => {
+    const armIdleTimer = (delay = idleDelayMs, timedOutOnFire = false): void => {
       if (idleTimer !== null) {
         clearTimeout(idleTimer);
       }
       idleTimer = setTimeout(() => {
-        finish(false);
+        finish(timedOutOnFire);
       }, delay);
     };
 
@@ -121,6 +123,14 @@ export function waitForStreamDelta(
         finish(false);
         return;
       }
+      if (
+        opts.fallbackPromptRegex !== undefined &&
+        opts.fallbackPromptRegex !== null &&
+        isPromptMatched(slice, opts.fallbackPromptRegex)
+      ) {
+        armIdleTimer(idleDelayMs, true);
+        return;
+      }
       if (opts.promptRegex === null && (slice.length > 0 || !opts.requireInitialByte)) {
         armIdleTimer();
       }
@@ -132,6 +142,32 @@ export function waitForStreamDelta(
 
     src.addWaiter(onUpdate);
     onUpdate();
+  });
+}
+
+export function waitForProfileDelta(
+  src: StreamWaitSource,
+  startCursor: number,
+  profile: ResolvedProfile,
+  opts: {
+    readonly expect?: string;
+    readonly promptOverride?: RegExp | null;
+    readonly timeoutMs: number;
+    readonly idleMs: number;
+    readonly requireInitialByte: boolean;
+  },
+): Promise<WaitDeltaResult> {
+  const promptRegex =
+    opts.promptOverride !== undefined
+      ? opts.promptOverride
+      : resolveExpectRegex(profile, opts.expect);
+  const fallbackPromptRegex = opts.expect !== undefined ? profile.promptRegex : null;
+  return waitForStreamDelta(src, startCursor, {
+    promptRegex,
+    fallbackPromptRegex,
+    timeoutMs: opts.timeoutMs,
+    idleMs: opts.idleMs,
+    requireInitialByte: opts.requireInitialByte,
   });
 }
 
@@ -356,11 +392,14 @@ export function executeStreamDeltaStep(params: {
     appendFileSync(params.logPath, `${collapsed.join("\n")}\n`, "utf8");
   }
 
+  const promptReady = isPromptMatched(params.rawSlice, params.promptRegex);
   let nextState: SessionState;
   if (params.exitCode !== null || params.ptyEof) {
     nextState = "exited";
   } else if (params.mode === "alt-screen") {
     nextState = "alt-screen";
+  } else if (promptReady) {
+    nextState = "ready";
   } else if (params.timedOut) {
     nextState = "running";
   } else {

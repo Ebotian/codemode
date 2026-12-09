@@ -4,6 +4,7 @@ import { type CmConfig, DEFAULT_CONFIG } from "../core/config.ts";
 import { renderDiagnosticsAscii, type Verdict } from "../core/diagnostic.ts";
 import { evaluateCodemode, evaluateCommand, evaluateFile } from "../core/engine.ts";
 import { APP_VERSION } from "../version.ts";
+import { CM_PRIME_CARD, parseCliArgs } from "./args.ts";
 
 interface SelftestCase {
   readonly name: string;
@@ -316,6 +317,25 @@ const SELFTEST_CASES: readonly SelftestCase[] = [
         { ...DEFAULT_CONFIG, maxFileLines: 10 },
       );
       assertHasCode(w405, "W405", true, "W405");
+    },
+  },
+  {
+    name: "CLI --prime and prime emit pure ASCII protocol card",
+    run: () => {
+      const p1 = parseCliArgs(["--prime"], "/workspace");
+      const p2 = parseCliArgs(["prime"], "/workspace");
+      if (!p1.ok || p1.action.kind !== "prime" || !p2.ok || p2.action.kind !== "prime") {
+        throw new Error("expected --prime and prime to resolve to prime action");
+      }
+      if (
+        !isPureAscii(CM_PRIME_CARD) ||
+        !CM_PRIME_CARD.includes("@CM") ||
+        !CM_PRIME_CARD.includes("@CMD") ||
+        !CM_PRIME_CARD.includes("@RULE") ||
+        !CM_PRIME_CARD.includes("@EXIT")
+      ) {
+        throw new Error("CM_PRIME_CARD missing required pure-ASCII protocol sections");
+      }
     },
   },
 ];

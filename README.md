@@ -4,7 +4,7 @@ A pure-TypeScript, zero-native-dependency deterministic policy and engineering-d
 
 `cm` moves software engineering discipline out of fragile prompt reminders and into fast, deterministic compiler-style checks:
 - **Pure ASCII diagnostics** (no ANSI color codes, no Markdown, no `^^^` caret alignment): every diagnostic emits exact spans, severity, a concise message, an actionable `fix`, and an exact `repro` command.
-- **Prefix-free CLI grammar**: `gate`, `lint`, `explain`, `--selftest`, `--version` (with driver SHA-256).
+- **Prefix-free CLI grammar**: `gate`, `lint`, `explain`, `prime`/`--prime`, `--selftest`, `--version` (with driver SHA-256).
 - **Dual-AST recursive penetration**: parses shell commands (pipelines, lists, compounds, heredocs, process substitutions, `cd` tracking, `set -o pipefail`, nested `sh -c`/`bash -c`, inline `bun -e`/`node -e`/`python3 -c`) and TypeScript/JavaScript ASTs (`typescript` compiler API) without native bindings.
 - **Clang-style severities & scoped pragmas**: `hard-error` / `error` / `warn` with group/code overrides and reason-required suppressions (`// cm-next[CODE]: <reason>`, `// cm-push` / `// cm-skip[CODE]: <reason>` / `// cm-pop`).
 - **Contract boundary protection**: protects `cm.config.json` and `.agents/hooks.json` (`E301`), configured `readonly` globs (`E302`), and auto-discovers `tddmathcheck scope --json` (`.tddmc/manifest.json` sidecar with `contract_globs`) while blocking agent self-approval (`E303`).

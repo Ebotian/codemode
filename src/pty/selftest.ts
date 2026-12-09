@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { sendDaemonRequest } from "./client.ts";
 import { startDaemon } from "./daemon.ts";
-import { compressDebuggerOutput } from "./diff-debugger.ts";
+import { compressDebuggerOutput, EMPTY_DEBUGGER_SNAPSHOT } from "./diff-debugger.ts";
+import { formatStepOutput } from "./format.ts";
+import { resolveExpectRegex, resolveProfile } from "./profiles.ts";
 import { PTY_VERSION, resolveLogDir } from "./protocol.ts";
 import {
   collapseRepetitions,
@@ -11,6 +13,7 @@ import {
   sanitizeStreamText,
   truncateLinesBudget,
 } from "./sanitize.ts";
+import { executeStreamDeltaStep, waitForStreamDelta } from "./session-helpers.ts";
 import { createTuiDiffState, renderTuiFrame } from "./tui-diff.ts";
 import { extractTuiFrame } from "./tui-extract.ts";
 import { Vt100Screen } from "./vt100.ts";
@@ -205,6 +208,116 @@ export async function runPtySelftest(): Promise<PtySelftestResult> {
           rmSync(sock, { force: true });
           rmSync(logDir, { recursive: true, force: true });
         }
+      },
+    },
+    {
+      name: "sentinel --expect mapping, prompt-ready timeout strip, and fallback settle",
+      run: async () => {
+        const gdbProf = resolveProfile("gdb", ["gdb", "./a.out"]);
+        const gdbExpect = resolveExpectRegex(gdbProf, "\\(gdb\\)");
+        assert(
+          gdbExpect?.test("Breakpoint 1\n<<CM_PTY_GDB>> ") === true,
+          "gdb --expect \\(gdb\\) did not match <<CM_PTY_GDB>>",
+        );
+        const lldbProf = resolveProfile("lldb", ["lldb", "./a.out"]);
+        const lldbExpect = resolveExpectRegex(lldbProf, "\\(lldb\\)");
+        assert(
+          lldbExpect?.test("<<CM_PTY_LLDB>> ") === true,
+          "lldb --expect \\(lldb\\) did not match <<CM_PTY_LLDB>>",
+        );
+
+        const tmpBase = os.tmpdir();
+        mkdirSync(tmpBase, { recursive: true });
+        const stepLog = path.join(tmpBase, `cmps-step-${process.pid}-${Date.now()}.log`);
+        try {
+          const logLines: string[] = [];
+          const res = executeStreamDeltaStep({
+            id: "dbg1",
+            profile: "gdb",
+            seq: 1,
+            mode: "stream",
+            diffDebugger: false,
+            prevDebuggerSnapshot: EMPTY_DEBUGGER_SNAPSHOT,
+            exitCode: null,
+            ptyEof: false,
+            rawSlice: "Breakpoint 1 at 0x401164\n<<CM_PTY_GDB>> ",
+            timedOut: true,
+            logLines,
+            logPath: stepLog,
+            promptRegex: gdbProf.promptRegex,
+            full: false,
+          });
+          assert(res.nextState === "ready", `expected ready state, got ${res.nextState}`);
+          assert(
+            !res.lines.join("\n").includes("<<CM_PTY_GDB>>"),
+            "timeout branch leaked internal sentinel",
+          );
+        } finally {
+          rmSync(stepLog, { force: true });
+        }
+
+        const readyHint = formatStepOutput(
+          {
+            id: "dbg1",
+            profile: "gdb",
+            seq: 2,
+            state: "ready",
+            mode: "stream",
+            elapsedMs: 120,
+            deltaLines: 1,
+            totalLines: 1,
+            truncated: false,
+            omittedLines: 0,
+            timedOut: true,
+            exitCode: null,
+            logCommand: null,
+            output: "ok",
+          },
+          "default",
+        );
+        assert(readyHint.includes("omit --expect"), "missing prompt-ready --expect hint");
+
+        const runningHint = formatStepOutput(
+          {
+            id: "dbg1",
+            profile: "gdb",
+            seq: 3,
+            state: "running",
+            mode: "stream",
+            elapsedMs: 2000,
+            deltaLines: 0,
+            totalLines: 1,
+            truncated: false,
+            omittedLines: 0,
+            timedOut: true,
+            exitCode: null,
+            logCommand: null,
+            output: "",
+          },
+          "default",
+        );
+        assert(runningHint.includes("cm-pty read dbg1"), "missing still-running hint");
+
+        const fallbackWait = await waitForStreamDelta(
+          {
+            getSlice: () => "ok\n<<CM_PTY_GDB>> ",
+            isEof: () => false,
+            getExitCode: () => null,
+            getMode: () => "stream",
+            getSyncEndCount: () => 0,
+            addWaiter: () => {},
+            removeWaiter: () => {},
+          },
+          0,
+          {
+            promptRegex: /NEVER_MATCHES/,
+            fallbackPromptRegex: gdbProf.promptRegex,
+            timeoutMs: 2000,
+            idleMs: 25,
+            requireInitialByte: true,
+          },
+        );
+        assert(fallbackWait.timedOut === true, "fallback settle should preserve timedOut=true");
       },
     },
   ];

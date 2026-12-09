@@ -22,9 +22,8 @@ import {
   renderReproScript,
   sliceLogLines,
   terminateProcessTree,
-  type WaitDeltaOptions,
   type WaitDeltaResult,
-  waitForStreamDelta,
+  waitForProfileDelta,
 } from "./session-helpers.ts";
 import { createTuiDiffState, type TuiDiffState } from "./tui-diff.ts";
 import { Vt100Screen } from "./vt100.ts";
@@ -136,8 +135,17 @@ export class PtySession {
     for (const fn of this.dataWaiters) fn();
   }
 
-  private waitDelta(startCursor: number, opts: WaitDeltaOptions): Promise<WaitDeltaResult> {
-    return waitForStreamDelta(
+  private waitDelta(
+    startCursor: number,
+    opts: {
+      readonly expect?: string;
+      readonly promptOverride?: RegExp | null;
+      readonly timeoutMs: number;
+      readonly idleMs: number;
+      readonly requireInitialByte: boolean;
+    },
+  ): Promise<WaitDeltaResult> {
+    return waitForProfileDelta(
       {
         getSlice: (cursor) => this.rawStream.slice(cursor),
         isEof: () => this.ptyEof,
@@ -149,6 +157,7 @@ export class PtySession {
         removeWaiter: (fn) => this.dataWaiters.delete(fn),
       },
       startCursor,
+      this.profile,
       opts,
     );
   }
@@ -158,7 +167,6 @@ export class PtySession {
     timedOut: boolean,
     opts: {
       readonly stripEcho?: string;
-      readonly promptRegex: RegExp | null;
       readonly full: boolean;
       readonly stripLinePatterns?: readonly RegExp[];
     },
@@ -176,7 +184,7 @@ export class PtySession {
       timedOut,
       logLines: this.logLines,
       logPath: this.logPath,
-      promptRegex: opts.promptRegex,
+      promptRegex: this.profile.promptRegex,
       full: opts.full,
       ...(opts.stripEcho !== undefined ? { stripEcho: opts.stripEcho } : {}),
       ...(opts.stripLinePatterns !== undefined
@@ -218,10 +226,9 @@ export class PtySession {
     startedAtMs: number,
     slice: string,
     timedOut: boolean,
-    promptRegex: RegExp | null,
     isActionDriven: boolean,
     opts: StepExecOptions,
-    extra?: { readonly stripEcho?: string; readonly stripLinePatterns?: readonly RegExp[] },
+    extra?: { readonly stripLinePatterns?: readonly RegExp[] },
   ): StepResponse {
     const maxLines = opts.maxLines ?? DEFAULT_MAX_LINES;
     const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
@@ -250,9 +257,7 @@ export class PtySession {
       return res.step;
     }
     const delta = this.processAndLogDelta(slice, timedOut, {
-      promptRegex,
       full: opts.full === true,
-      ...(extra?.stripEcho !== undefined ? { stripEcho: extra.stripEcho } : {}),
       ...(extra?.stripLinePatterns !== undefined
         ? { stripLinePatterns: extra.stripLinePatterns }
         : {}),
@@ -269,21 +274,19 @@ export class PtySession {
 
   async waitReady(opts: StepExecOptions = {}): Promise<StepResponse> {
     const startedAt = Date.now();
-    const promptRegex =
-      opts.expect !== undefined ? new RegExp(opts.expect, "m") : this.profile.promptRegex;
     const waitRes = await this.waitDelta(0, {
-      promptRegex,
+      ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
       timeoutMs: opts.timeoutMs ?? this.profile.defaultOpenTimeoutMs,
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: true,
     });
     const slice = this.rawStream.slice(0);
     this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, promptRegex, false, opts, {
-      ...(this.profile.initStripPatterns !== undefined
+    const stripOpts =
+      this.profile.initStripPatterns !== undefined
         ? { stripLinePatterns: this.profile.initStripPatterns }
-        : {}),
-    });
+        : undefined;
+    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, false, opts, stripOpts);
   }
 
   private async runSingleCommand(
@@ -297,11 +300,9 @@ export class PtySession {
     const startCursor = this.rawStream.length;
     this.history.push(cleanCmd);
     this.state = "running";
-    const promptRegex =
-      opts.expect !== undefined ? new RegExp(opts.expect, "m") : this.profile.promptRegex;
     this.terminal.write(`${cleanCmd}\n`);
     const waitRes = await this.waitDelta(startCursor, {
-      promptRegex,
+      ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
       timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: true,
@@ -310,7 +311,6 @@ export class PtySession {
     this.readCursor = this.rawStream.length;
     const delta = this.processAndLogDelta(slice, waitRes.timedOut, {
       stripEcho: cleanCmd,
-      promptRegex,
       full: opts.full === true,
     });
     return { ...delta, timedOut: waitRes.timedOut };
@@ -332,14 +332,14 @@ export class PtySession {
         this.history.push(singleCmd);
         this.terminal.write(`${singleCmd}\n`);
         const waitRes = await this.waitDelta(startCursor, {
-          promptRegex: null,
+          promptOverride: null,
           timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
           idleMs: opts.idleMs ?? this.profile.idleSettleMs,
           requireInitialByte: true,
         });
         const slice = this.rawStream.slice(startCursor);
         this.readCursor = this.rawStream.length;
-        return this.finishWaitStep(startedAt, slice, waitRes.timedOut, null, true, opts);
+        return this.finishWaitStep(startedAt, slice, waitRes.timedOut, true, opts);
       }
       const res = await this.runSingleCommand(singleCmd, opts);
       return this.finalizeStep(
@@ -380,13 +380,11 @@ export class PtySession {
   async read(opts: StepExecOptions = {}): Promise<StepResponse> {
     const startedAt = Date.now();
     const startCursor = this.readCursor;
-    const promptRegex =
-      opts.expect !== undefined ? new RegExp(opts.expect, "m") : this.profile.promptRegex;
     const waitMs = opts.timeoutMs ?? 300;
     const idleMs = opts.idleMs ?? Math.min(this.profile.idleSettleMs, waitMs);
     if (this.rawStream.length === startCursor && !this.ptyEof && this.exitCode === null) {
       await this.waitDelta(startCursor, {
-        promptRegex,
+        ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
         timeoutMs: waitMs,
         idleMs,
         requireInitialByte: false,
@@ -394,7 +392,7 @@ export class PtySession {
     }
     const slice = this.rawStream.slice(startCursor);
     this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, false, promptRegex, false, opts);
+    return this.finishWaitStep(startedAt, slice, false, false, opts);
   }
 
   async sendKeys(keys: readonly string[], opts: StepExecOptions = {}): Promise<StepResponse> {
@@ -404,14 +402,14 @@ export class PtySession {
     this.terminal.write(encodeKeySequence(keys, this.vt100.isAppCursorKeys()));
     const promptRegex = this.mode === "alt-screen" ? null : this.profile.promptRegex;
     const waitRes = await this.waitDelta(startCursor, {
-      promptRegex,
+      promptOverride: promptRegex,
       timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: true,
     });
     const slice = this.rawStream.slice(startCursor);
     this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, promptRegex, true, opts);
+    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, true, opts);
   }
 
   getScreen(
@@ -444,14 +442,13 @@ export class PtySession {
       this.logLines.push(`[interrupt-warn] ${err instanceof Error ? err.message : String(err)}`);
     }
     const waitRes = await this.waitDelta(startCursor, {
-      promptRegex: this.profile.promptRegex,
       timeoutMs: opts.timeoutMs ?? 4000,
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: false,
     });
     const slice = this.rawStream.slice(startCursor);
     this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, this.profile.promptRegex, true, {
+    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, true, {
       maxLines: DEFAULT_MAX_LINES,
       maxBytes: DEFAULT_MAX_BYTES,
     });

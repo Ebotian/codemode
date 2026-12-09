@@ -4,6 +4,7 @@ import { APP_VERSION } from "../version.ts";
 export type CliAction =
   | { readonly kind: "help" }
   | { readonly kind: "version" }
+  | { readonly kind: "prime" }
   | { readonly kind: "selftest" }
   | {
       readonly kind: "gate";
@@ -30,6 +31,16 @@ export type ParseCliResult =
   | { readonly ok: true; readonly action: CliAction }
   | { readonly ok: false; readonly error: string };
 
+export const CM_PRIME_CARD = [
+  "@CM       Deterministic agent policy & discipline gatekeeper (pure ASCII, zero MCP).",
+  "@CMD      cm gate [--json] [--strict] -- <shell-cmd>",
+  "          cm lint <paths...> [--json] [--strict] | cm explain [CODE] | cm --selftest",
+  "@RULE     Apply reported fix[CODE] or inspect cm explain CODE before retrying.",
+  "          E3xx (E301/E302/E303) are non-suppressible hard errors (boundaries & approve).",
+  "          Suppress non-hard codes only with reason: // cm-next[CODE]: <reason>.",
+  "@EXIT     0=pass | 2=policy-block | 3=usage/config-error | 1=internal-error",
+].join("\n");
+
 export const HELP_TEXT = [
   `cm ${APP_VERSION} - deterministic agent policy and engineering-discipline gatekeeper`,
   "",
@@ -48,6 +59,7 @@ export const HELP_TEXT = [
   "  --only CODE                  Filter output to a single diagnostic code",
   "  --json                       Emit structured JSON verdict",
   "  --strict                     Promote warnings to errors (-Werror)",
+  "  --prime                      Print compact 1D zero-shot agent protocol card",
   "  --selftest                   Run embedded adversarial self-tests",
   "  -V, --version                Print version and driver SHA-256",
   "  -h, --help                   Show this help text",
@@ -79,6 +91,9 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
     }
     if (arg === "-V" || arg === "--version") {
       return { ok: true, action: { kind: "version" } };
+    }
+    if (arg === "--prime") {
+      return { ok: true, action: { kind: "prime" } };
     }
     if (arg === "--selftest") {
       return { ok: true, action: { kind: "selftest" } };
@@ -124,6 +139,13 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
 
   if (commandName === null) {
     return { ok: true, action: { kind: "help" } };
+  }
+
+  if (commandName === "prime") {
+    if (positional.length > 0) {
+      return { ok: false, error: "prime accepts no arguments" };
+    }
+    return { ok: true, action: { kind: "prime" } };
   }
 
   if (commandName === "explain") {

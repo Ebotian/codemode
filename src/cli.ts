@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { HELP_TEXT, parseCliArgs } from "./cli/args.ts";
+import { CM_PRIME_CARD, HELP_TEXT, parseCliArgs } from "./cli/args.ts";
 import { renderExplainAll, renderExplainCode } from "./cli/explain.ts";
 import { runSelftest } from "./cli/selftest.ts";
 import { loadConfig } from "./core/config.ts";
@@ -91,6 +91,10 @@ function main(): number {
   }
   if (action.kind === "version") {
     process.stdout.write(`cm ${CM_VERSION}\ndriver sha256 ${computeDriverSha256()}\n`);
+    return 0;
+  }
+  if (action.kind === "prime") {
+    process.stdout.write(`${CM_PRIME_CARD}\n`);
     return 0;
   }
   if (action.kind === "selftest") {

@@ -85,6 +85,24 @@ function buildCustomPromptRegex(pattern: string): RegExp {
   return new RegExp(pattern, "m");
 }
 
+const SENTINEL_DEFAULTS: Readonly<Record<string, readonly string[]>> = {
+  gdb: ["(gdb)", "(gdb) ", "gdb>"],
+  lldb: ["(lldb)", "(lldb) "],
+};
+
+export function resolveExpectRegex(
+  profile: ResolvedProfile,
+  expectPattern: string | undefined,
+): RegExp | null {
+  if (expectPattern === undefined) return profile.promptRegex;
+  const custom = buildCustomPromptRegex(expectPattern);
+  const defaults = SENTINEL_DEFAULTS[profile.name];
+  if (profile.promptRegex !== null && defaults?.some((sample) => custom.test(sample))) {
+    return new RegExp(`(?:${custom.source})|(?:${profile.promptRegex.source})`, "m");
+  }
+  return custom;
+}
+
 export function resolveProfile(
   requested: ProfileName,
   rawArgv: readonly string[],

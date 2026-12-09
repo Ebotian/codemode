@@ -50,12 +50,14 @@ Exit codes: 0 = ok, 1 = session/runtime error, 2 = usage error, 3 = internal err
 
 export const PRIME_CARD = [
   "@CM-PTY   Stateful streaming + 2D TUI PTY driver (1D delta output, zero MCP).",
-  "@CMD      cm-pty open [--profile auto|gdb|lldb|pwndbg|gef|r2|python|tui|raw] -- <cmd...>",
-  "          cm-pty send <id> [cmd|stdin-lines] | key <id> <Up|Down|Enter|Tab|F1..F12|C-c|q>",
-  "          cm-pty screen <id> [--pane N] [--full] | read <id> | interrupt <id> | close <id>",
-  "@RULE     Stream tools return delta lines (pwndbg/gef diff @REG_DELTA/@STACK_DELTA/@BT).",
-  "          2D TUIs emit semantic @SEL/@ALERT/@KEYS and Bayesian @TUI_DELTA; jitter folds to",
-  "          @JITTER_FOLDED. Use 'screen <id> --full' or 'log <id> --lines A-B' for lossless view.",
+  "@CMD      cm-pty open --id <name> [--profile auto|gdb|lldb|pwndbg|gef|r2|python|tui|raw] -- <cmd...>",
+  "          cm-pty send <id> [cmd] [--timeout MS] (or pipe multi-line commands via stdin)",
+  "          cm-pty key <id> <Up|Down|Enter|Tab|F1..F12|C-c|q> | screen <id> [--pane N] [--full]",
+  "          cm-pty log <id> [--tail N] [--lines A-B] | read <id> | interrupt <id> | list | close <id|--all>",
+  "@RULE     Stream profiles auto-detect prompts cleanly (omit --expect on gdb/lldb/python; use stdin for batches).",
+  "          Inspect full stream history via 'log <id> --tail N' (use 'screen <id>' only for 2D TUIs).",
+  "          2D TUIs emit @SEL/@ALERT/@KEYS and Bayesian @TUI_DELTA; jitter folds to @JITTER_FOLDED.",
+  "@EXIT     0=ok | 1=session/runtime-error | 2=usage-error | 3=internal-error",
 ].join("\n");
 
 export function formatStepOutput(step: StepResponse, format: OutputFormat): string {
@@ -88,7 +90,11 @@ export function formatStepOutput(step: StepResponse, format: OutputFormat): stri
   const lines: string[] = [parts.join(" ")];
   if (step.mode === "alt-screen" && !step.output.startsWith("@TUI_") && step.state !== "exited") {
     lines.push("@HINT alt-screen TUI active; send key/screen or quit");
-  } else if (step.timedOut) {
+  } else if (step.timedOut && step.state === "ready") {
+    lines.push(
+      "@HINT session is ready at prompt (custom --expect did not match; omit --expect for normal commands)",
+    );
+  } else if (step.timedOut && step.state === "running") {
     lines.push(
       `@HINT command still running; run 'cm-pty read ${step.id}' or 'cm-pty interrupt ${step.id}'`,
     );

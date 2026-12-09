@@ -39,7 +39,7 @@ export function parsePtyArgs(argv: readonly string[], cwd: string): ParsePtyArgs
   if (head === "--help" || head === "-h" || head === "help")
     return { ok: true, action: { kind: "help" } };
   if (head === "--version" || head === "-V") return { ok: true, action: { kind: "version" } };
-  if (head === "--prime") return { ok: true, action: { kind: "prime" } };
+  if (head === "--prime" || head === "prime") return { ok: true, action: { kind: "prime" } };
   if (head === "--selftest") return { ok: true, action: { kind: "selftest" } };
   if (head === "--daemon") return { ok: true, action: { kind: "daemon", ...sockOpt } };
 
