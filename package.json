@@ -1,6 +1,6 @@
 {
   "name": "codemode",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Deterministic agent policy and engineering-discipline gatekeeper (pure TypeScript, zero native dependencies)",
   "license": "LGPL-3.0-or-later",
   "repository": "https://github.com/Ebotian/codemode",
