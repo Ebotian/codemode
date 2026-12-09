@@ -6,14 +6,18 @@
   "repository": "https://github.com/Ebotian/codemode",
   "type": "module",
   "bin": {
-    "cm": "./dist/cm"
+    "cm": "./dist/cm",
+    "cm-pty": "./dist/cm-pty"
   },
   "scripts": {
-    "build": "bun build src/cli.ts --compile --outfile dist/cm",
+    "build": "bun run build:cm && bun run build:pty",
+    "build:cm": "bun build src/cli.ts --compile --outfile dist/cm",
+    "build:pty": "bun build src/pty-cli.ts --compile --outfile dist/cm-pty",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "lint:biome": "biome check src test",
-    "selftest": "bun run src/cli.ts --selftest"
+    "selftest": "bun run src/cli.ts --selftest",
+    "selftest:pty": "bun run src/pty-cli.ts --selftest"
   },
   "dependencies": {
     "typescript": "^5.9.3"

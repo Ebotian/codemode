@@ -8,6 +8,7 @@ export interface BoundaryContext {
   readonly tddMathcheckRoot: string | null;
   readonly tddMathcheckReadonlyFiles: ReadonlySet<string>;
   readonly tddMathcheckDirPrefixes: readonly string[];
+  readonly tddMathcheckContractGlobs: readonly string[];
 }
 
 export interface BoundaryHit {
@@ -71,12 +72,11 @@ export function matchGlob(relPath: string, pattern: string): boolean {
   return globToRegExp(cleanPat).test(cleanPath);
 }
 
-export function findUpwardFile(startDir: string, fileName: string): string | null {
+export function findUpwardTddRoot(startDir: string): string | null {
   let current = path.resolve(startDir);
   while (true) {
-    const candidate = path.join(current, fileName);
-    if (existsSync(candidate)) {
-      return candidate;
+    if (existsSync(path.join(current, ".tddmc", "manifest.json"))) {
+      return current;
     }
     const parent = path.dirname(current);
     if (parent === current) {
@@ -89,6 +89,7 @@ export function findUpwardFile(startDir: string, fileName: string): string | nul
 interface TddMathcheckScopePayload {
   readonly readonly_paths: readonly string[];
   readonly evidence_dirs: readonly string[];
+  readonly contract_globs: readonly string[];
 }
 
 function parseTddScopeJson(rawText: string): TddMathcheckScopePayload | null {
@@ -113,9 +114,11 @@ function parseTddScopeJson(rawText: string): TddMathcheckScopePayload | null {
     }
   }
   const evidenceDirs: string[] = [];
+  const contractGlobs: string[] = [];
   const prot = obj.protected;
   if (typeof prot === "object" && prot !== null && !Array.isArray(prot)) {
-    const evRaw = (prot as Record<string, unknown>).evidence;
+    const protObj = prot as Record<string, unknown>;
+    const evRaw = protObj.evidence;
     if (Array.isArray(evRaw)) {
       for (const item of evRaw) {
         if (typeof item === "string" && item.length > 0) {
@@ -123,8 +126,20 @@ function parseTddScopeJson(rawText: string): TddMathcheckScopePayload | null {
         }
       }
     }
+    const globsRaw = protObj.contract_globs;
+    if (Array.isArray(globsRaw)) {
+      for (const item of globsRaw) {
+        if (typeof item === "string" && item.length > 0) {
+          contractGlobs.push(toPosix(item).replace(/^\.\//, ""));
+        }
+      }
+    }
   }
-  return { readonly_paths: readonlyPaths, evidence_dirs: evidenceDirs };
+  return {
+    readonly_paths: readonlyPaths,
+    evidence_dirs: evidenceDirs,
+    contract_globs: contractGlobs,
+  };
 }
 
 export type BoundaryInitResult =
@@ -140,11 +155,12 @@ export function buildBoundaryContext(
   let tddRoot: string | null = null;
   const tddReadonly = new Set<string>();
   const tddPrefixes: string[] = [];
+  const tddContractGlobs: string[] = [];
 
   if (tddMode !== "off") {
-    const marker = findUpwardFile(absRoot, "tddmathcheck.json");
-    if (marker !== null) {
-      tddRoot = path.dirname(marker);
+    const foundRoot = findUpwardTddRoot(absRoot);
+    if (foundRoot !== null) {
+      tddRoot = foundRoot;
       const proc = Bun.spawnSync(["tddmathcheck", "-C", tddRoot, "scope", "--json"], {
         stdout: "pipe",
         stderr: "pipe",
@@ -157,6 +173,12 @@ export function buildBoundaryContext(
           }
           for (const d of parsed.evidence_dirs) {
             tddPrefixes.push(d);
+          }
+          for (const g of parsed.contract_globs) {
+            tddContractGlobs.push(g);
+          }
+          if (!tddPrefixes.includes(".tddmc")) {
+            tddPrefixes.push(".tddmc");
           }
         } else if (tddMode === "required") {
           return { ok: false, error: "tddmathcheck scope --json returned invalid payload" };
@@ -171,7 +193,7 @@ export function buildBoundaryContext(
     } else if (tddMode === "required") {
       return {
         ok: false,
-        error: "tddmathcheck mode is 'required' but tddmathcheck.json was not found",
+        error: "tddmathcheck mode is 'required' but .tddmc/manifest.json was not found",
       };
     }
   }
@@ -184,6 +206,7 @@ export function buildBoundaryContext(
       tddMathcheckRoot: tddRoot,
       tddMathcheckReadonlyFiles: tddReadonly,
       tddMathcheckDirPrefixes: tddPrefixes,
+      tddMathcheckContractGlobs: tddContractGlobs,
     },
   };
 }
@@ -254,6 +277,15 @@ export function checkWriteBoundary(
             code: "E302",
             normalizedPath: relToTdd,
             reason: `protected tddmathcheck evidence directory '${prefix}'`,
+          };
+        }
+      }
+      for (const pat of boundary.tddMathcheckContractGlobs) {
+        if (matchGlob(relToTdd, pat)) {
+          return {
+            code: "E302",
+            normalizedPath: relToTdd,
+            reason: `protected tddmathcheck contract glob '${pat}'`,
           };
         }
       }

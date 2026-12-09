@@ -1,0 +1,187 @@
+import { mkdirSync, rmSync } from "node:fs";
+import path from "node:path";
+import { sendDaemonRequest } from "./client.ts";
+import { startDaemon } from "./daemon.ts";
+import { compressDebuggerOutput } from "./diff-debugger.ts";
+import { resolveLogDir } from "./protocol.ts";
+import {
+  collapseRepetitions,
+  detectAltScreen,
+  sanitizeStreamText,
+  truncateLinesBudget,
+} from "./sanitize.ts";
+
+function isPureAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x09 || code === 0x0a || code === 0x0d) continue;
+    if (code >= 0x20 && code <= 0x7e) continue;
+    return false;
+  }
+  return true;
+}
+
+function assert(cond: boolean, msg: string): void {
+  if (!cond) {
+    throw new Error(msg);
+  }
+}
+
+export interface PtySelftestResult {
+  readonly ok: boolean;
+  readonly output: string;
+}
+
+export async function runPtySelftest(): Promise<PtySelftestResult> {
+  const lines: string[] = ["cm-pty 0.1.0  selftest"];
+  const cases: { readonly name: string; readonly run: () => void | Promise<void> }[] = [
+    {
+      name: "sanitize ANSI, SOH/STX, CR overwrite, BS, and Unicode to pure ASCII",
+      run: () => {
+        const raw =
+          "print(1)\r\n\x1b[32mhello\x1b[0m \x01\x02world\u25c2\u2014ptr\r\nstep1\rstep2\r\nabc\bd\r\n<<CM_PTY_GDB>> ";
+        const clean = sanitizeStreamText(raw, {
+          stripEcho: "print(1)",
+          promptRegex: /<<CM_PTY_GDB>>\s*$/,
+        });
+        assert(isPureAscii(clean), `non-ASCII in clean output: ${JSON.stringify(clean)}`);
+        assert(clean.includes("hello world<-ptr"), `missing sanitized line: ${clean}`);
+        assert(
+          !clean.includes("step1") && clean.includes("step2"),
+          `CR overwrite failed: ${clean}`,
+        );
+        assert(clean.includes("abd"), `BS failed: ${clean}`);
+        assert(!clean.includes("print(1)"), `echo not stripped: ${clean}`);
+        assert(!clean.includes("<<CM_PTY_GDB>>"), `prompt not stripped: ${clean}`);
+      },
+    },
+    {
+      name: "detectAltScreen tracks enter and exit transitions",
+      run: () => {
+        const enter = detectAltScreen("before\x1b[?1049hscreen");
+        assert(enter.entered && !enter.exited, "expected alt-screen enter");
+        const exit = detectAltScreen("\x1b[?1049h\x1b[?1049lback");
+        assert(!exit.entered && exit.exited, "expected alt-screen exit");
+      },
+    },
+    {
+      name: "collapseRepetitions and truncateLinesBudget emit log hint",
+      run: () => {
+        const folded = collapseRepetitions(["a", "a", "a", "a", "b"]);
+        assert(folded.length === 3 && folded[1] === "... (x3 more)", `fold mismatch: ${folded}`);
+        const many = Array.from({ length: 40 }, (_, i) => `line-${i + 1}`);
+        const trunc = truncateLinesBudget(many, 12, 4096, "s9", 10);
+        assert(trunc.truncated && trunc.omittedLines > 0, "expected truncation");
+        assert(
+          Boolean(trunc.logCommand?.includes("cm-pty log s9 --lines ")),
+          `missing log hint: ${trunc.logCommand}`,
+        );
+      },
+    },
+    {
+      name: "compressDebuggerOutput computes register delta and folds unchanged backtrace",
+      run: () => {
+        const stop1 = [
+          "LEGEND: STACK | HEAP",
+          "---[ REGISTERS / x86-64 ]---",
+          "RAX 0",
+          "RBX 0",
+          "RDI 0x10",
+          "RIP 0x401000",
+          "---[ BACKTRACE ]---",
+          "0x401000 main",
+        ].join("\n");
+        const stop2 = [
+          "---[ REGISTERS / x86-64 ]---",
+          "RAX 0x2a",
+          "RBX 0",
+          "RDI 0x10",
+          "RIP 0x401004",
+          "---[ BACKTRACE ]---",
+          "0x401000 main",
+        ].join("\n");
+        const r1 = compressDebuggerOutput(stop1, null);
+        assert(!r1.text.includes("LEGEND:"), "LEGEND should be stripped");
+        assert(r1.text.includes("zero regs"), "zero regs should fold on first stop");
+        const r2 = compressDebuggerOutput(stop2, r1.next);
+        assert(r2.text.includes("@REG_DELTA (2 changed, 2 unchanged)"), `bad delta: ${r2.text}`);
+        assert(r2.text.includes("RAX: 0 -> 0x2a"), `missing RAX delta: ${r2.text}`);
+        assert(r2.text.includes("@BT (unchanged, 1 frames)"), `missing BT fold: ${r2.text}`);
+      },
+    },
+    {
+      name: "live in-process daemon executes sh PTY open/send/repro/close",
+      run: async () => {
+        const tmpBase = process.env.TMPDIR ?? "/home/ebt/.cache/agy-tmp";
+        mkdirSync(tmpBase, { recursive: true });
+        const sock = path.join(tmpBase, `cm-pty-self-${process.pid}-${Date.now()}.sock`);
+        const logDir = resolveLogDir(sock);
+        const daemon = await startDaemon({
+          socketPath: sock,
+          idleExitMs: 15_000,
+          exitOnStop: false,
+        });
+        try {
+          const openRes = await sendDaemonRequest(
+            sock,
+            {
+              action: "open",
+              id: "st1",
+              profile: "raw",
+              argv: ["sh", "-c", "PS1='SH> ' exec sh --norc --noprofile -i"],
+              cwd: process.cwd(),
+              prompt: "SH>\\s*$",
+              timeoutMs: 3000,
+            },
+            { autoSpawn: false },
+          );
+          assert(openRes.ok && openRes.kind === "step", "open failed in selftest");
+          const sendRes = await sendDaemonRequest(
+            sock,
+            { action: "send", id: "st1", command: "echo SELFTEST_OK", timeoutMs: 3000 },
+            { autoSpawn: false },
+          );
+          assert(
+            sendRes.ok && sendRes.kind === "step" && sendRes.step.output.includes("SELFTEST_OK"),
+            "send output missing SELFTEST_OK",
+          );
+          const reproRes = await sendDaemonRequest(
+            sock,
+            { action: "repro", id: "st1" },
+            { autoSpawn: false },
+          );
+          assert(
+            reproRes.ok &&
+              reproRes.kind === "repro" &&
+              reproRes.repro.script.includes("echo SELFTEST_OK"),
+            "repro missing command",
+          );
+          const closeRes = await sendDaemonRequest(
+            sock,
+            { action: "close", id: "st1" },
+            { autoSpawn: false },
+          );
+          assert(closeRes.ok, "close failed");
+        } finally {
+          await daemon.stop();
+          rmSync(sock, { force: true });
+          rmSync(logDir, { recursive: true, force: true });
+        }
+      },
+    },
+  ];
+
+  let allOk = true;
+  for (const tc of cases) {
+    try {
+      await tc.run();
+      lines.push(`  ok    ${tc.name}`);
+    } catch (err) {
+      allOk = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      lines.push(`  FAIL  ${tc.name}: ${msg}`);
+    }
+  }
+  lines.push(allOk ? "selftest: ok" : "selftest: failed");
+  return { ok: allOk, output: lines.join("\n") };
+}

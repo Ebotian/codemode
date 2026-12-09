@@ -9,6 +9,7 @@ const BOUNDARY: BoundaryContext = {
   tddMathcheckRoot: null,
   tddMathcheckReadonlyFiles: new Set(),
   tddMathcheckDirPrefixes: [],
+  tddMathcheckContractGlobs: [],
 };
 
 describe("dual-AST recursive penetration (Shell <-> TypeScript)", () => {

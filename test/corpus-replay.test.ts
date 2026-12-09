@@ -14,6 +14,7 @@ const OFFLINE_BOUNDARY: BoundaryContext = {
   tddMathcheckRoot: null,
   tddMathcheckReadonlyFiles: new Set(),
   tddMathcheckDirPrefixes: [],
+  tddMathcheckContractGlobs: [],
 };
 
 function collectReplayCommands(): string[] {

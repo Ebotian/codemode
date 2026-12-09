@@ -1,63 +1,85 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DEFAULT_CONFIG } from "../src/core/config.ts";
 import { evaluateCommand, evaluatePathWrite } from "../src/core/engine.ts";
 
 const HAS_TDDMATHCHECK = Bun.which("tddmathcheck") !== null;
-const TMP_BASE = process.env.TMPDIR ?? os.tmpdir();
-const PROJECT_DIR = path.join(TMP_BASE, `cm-mc-test-${Date.now()}`);
+const TMP_BASE = process.env.TMPDIR ?? "/home/ebt/.cache/agy-tmp";
+const ADOPT_DIR = path.join(TMP_BASE, `cm-mc-adopt-${Date.now()}`);
 
 beforeAll(() => {
   if (!HAS_TDDMATHCHECK) return;
-  mkdirSync(PROJECT_DIR, { recursive: true });
-  const initRes = Bun.spawnSync(["tddmathcheck", "init", PROJECT_DIR, "--no-bin"], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (initRes.exitCode !== 0) {
-    throw new Error(`tddmathcheck init failed: ${initRes.stderr.toString()}`);
+  mkdirSync(path.join(ADOPT_DIR, "src"), { recursive: true });
+  mkdirSync(path.join(ADOPT_DIR, "test"), { recursive: true });
+  writeFileSync(
+    path.join(ADOPT_DIR, "package.json"),
+    JSON.stringify({ name: "adopt-sample", version: "0.1.0", type: "module" }, null, 2),
+  );
+  writeFileSync(
+    path.join(ADOPT_DIR, "src", "math.ts"),
+    "export function add(a: number, b: number): number {\n  return a + b;\n}\n",
+  );
+  writeFileSync(
+    path.join(ADOPT_DIR, "test", "math.test.ts"),
+    'import { expect, test } from "bun:test";\nimport { add } from "../src/math.ts";\ntest("add", () => {\n  expect(add(1, 2)).toBe(3);\n});\n',
+  );
+  const adoptRes = Bun.spawnSync(
+    ["tddmathcheck", "adopt", ADOPT_DIR, "--from", "bun", "--no-bin"],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  if (adoptRes.exitCode !== 0) {
+    throw new Error(`tddmathcheck adopt failed: ${adoptRes.stderr.toString()}`);
   }
 });
 
 afterAll(() => {
-  rmSync(PROJECT_DIR, { recursive: true, force: true });
+  rmSync(ADOPT_DIR, { recursive: true, force: true });
 });
 
 describe("live tddmathcheck scope --json integration", () => {
-  test("discovers protected contracts, adapters, and evidence while allowing subjects", () => {
+  test("discovers .tddmc sidecar contracts, contract_globs, and evidence while allowing subjects", () => {
     if (!HAS_TDDMATHCHECK) return;
 
-    const testContractEdit = evaluateCommand(
-      { command: "echo '# tamper' >> src/hello/hello.test.sh", cwd: PROJECT_DIR },
+    const existingTestEdit = evaluateCommand(
+      { command: "echo '// tamper' >> test/math.test.ts", cwd: ADOPT_DIR },
       DEFAULT_CONFIG,
     );
-    expect(testContractEdit.ok).toBe(false);
-    expect(testContractEdit.diagnostics[0]?.code).toBe("E302");
+    expect(existingTestEdit.ok).toBe(false);
+    expect(existingTestEdit.diagnostics[0]?.code).toBe("E302");
 
-    const adapterTamper = evaluateCommand(
-      { command: "sed -i 's/exit/return/' config/adapters/cases.sh", cwd: PROJECT_DIR },
+    const newTestViaGlob = evaluateCommand(
+      { command: "echo '// bypass' > test/new.test.ts", cwd: ADOPT_DIR },
       DEFAULT_CONFIG,
     );
-    expect(adapterTamper.ok).toBe(false);
-    expect(adapterTamper.diagnostics.some((d) => d.code === "E302")).toBe(true);
+    expect(newTestViaGlob.ok).toBe(false);
+    expect(newTestViaGlob.diagnostics[0]?.code).toBe("E302");
+
+    const sidecarPolicyWrite = evaluatePathWrite(
+      { filePath: ".tddmc/matrix.json", cwd: ADOPT_DIR },
+      DEFAULT_CONFIG,
+    );
+    expect(sidecarPolicyWrite.ok).toBe(false);
+    expect(sidecarPolicyWrite.diagnostics[0]?.code).toBe("E302");
 
     const evidenceWrite = evaluatePathWrite(
-      { filePath: ".build/evidence/run-1/report.json", cwd: PROJECT_DIR },
+      { filePath: ".tddmc/run/evidence/unit/report.json", cwd: ADOPT_DIR },
       DEFAULT_CONFIG,
     );
     expect(evidenceWrite.ok).toBe(false);
     expect(evidenceWrite.diagnostics[0]?.code).toBe("E302");
 
     const subjectEdit = evaluateCommand(
-      { command: "echo '# valid edit' >> src/hello/hello.sh", cwd: PROJECT_DIR },
+      { command: "echo '// ok' >> src/math.ts", cwd: ADOPT_DIR },
       DEFAULT_CONFIG,
     );
     expect(subjectEdit.ok).toBe(true);
 
     const approveCmd = evaluateCommand(
-      { command: "tddmathcheck approve local", cwd: PROJECT_DIR },
+      { command: "tddmathcheck approve local --reason test", cwd: ADOPT_DIR },
       DEFAULT_CONFIG,
     );
     expect(approveCmd.ok).toBe(false);

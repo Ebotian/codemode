@@ -13,6 +13,7 @@ const BOUNDARY: BoundaryContext = {
   tddMathcheckRoot: "/workspace",
   tddMathcheckReadonlyFiles: new Set(["src/hello/hello.test.sh", "config/matrix.json"]),
   tddMathcheckDirPrefixes: [".build/evidence"],
+  tddMathcheckContractGlobs: [],
 };
 
 const TEMP_DIRS: string[] = [];

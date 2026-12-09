@@ -25,6 +25,7 @@ const TEST_BOUNDARY: BoundaryContext = {
   tddMathcheckRoot: "/workspace",
   tddMathcheckReadonlyFiles: new Set(["config/matrix.json", "src/hello/hello.test.sh"]),
   tddMathcheckDirPrefixes: [".build/evidence"],
+  tddMathcheckContractGlobs: ["test/**/*.test.ts"],
 };
 
 function assert(cond: boolean, msg: string): void {

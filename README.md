@@ -7,7 +7,8 @@ A pure-TypeScript, zero-native-dependency deterministic policy and engineering-d
 - **Prefix-free CLI grammar**: `gate`, `lint`, `explain`, `--selftest`, `--version` (with driver SHA-256).
 - **Dual-AST recursive penetration**: parses shell commands (pipelines, lists, compounds, heredocs, process substitutions, `cd` tracking, `set -o pipefail`, nested `sh -c`/`bash -c`, inline `bun -e`/`node -e`/`python3 -c`) and TypeScript/JavaScript ASTs (`typescript` compiler API) without native bindings.
 - **Clang-style severities & scoped pragmas**: `hard-error` / `error` / `warn` with group/code overrides and reason-required suppressions (`// cm-next[CODE]: <reason>`, `// cm-push` / `// cm-skip[CODE]: <reason>` / `// cm-pop`).
-- **Contract boundary protection**: protects `cm.config.json` and `.agents/hooks.json` (`E301`), configured `readonly` globs (`E302`), and auto-discovers `tddmathcheck scope --json` read-only contract and evidence paths while blocking agent self-approval (`E303`).
+- **Contract boundary protection**: protects `cm.config.json` and `.agents/hooks.json` (`E301`), configured `readonly` globs (`E302`), and auto-discovers `tddmathcheck scope --json` (`.tddmc/manifest.json` sidecar with `contract_globs`) while blocking agent self-approval (`E303`).
+- **`cm-pty` v1.1 (standalone stateful PTY driver)**: atomic, pipeable binary (`./dist/cm-pty`) backed by an on-demand shared Unix-socket daemon (`Bun.Terminal`), delivering 1D delta-only, pure-ASCII output and automatic register/backtrace diffing (`@REG_DELTA`) for `gdb`, `lldb`, `pwndbg`, `gef`, `r2`, `python`, and `raw` sessions.
 
 ## Quick Start
 
@@ -15,6 +16,18 @@ A pure-TypeScript, zero-native-dependency deterministic policy and engineering-d
 bun install
 bun run build
 ./dist/cm --selftest
+./dist/cm-pty --selftest
+```
+
+### Interactive stateful debugging (`cm-pty`)
+
+```bash
+./dist/cm-pty --prime
+SESS=$(./dist/cm-pty open --id dbg1 --profile gdb -- /usr/bin/true)
+./dist/cm-pty send dbg1 "starti"
+./dist/cm-pty send dbg1 "x/3i \$pc" --bare
+./dist/cm-pty repro dbg1
+./dist/cm-pty close dbg1
 ```
 
 ### Gate a shell command
