@@ -102,6 +102,12 @@ Run the full deterministic verification suite (typecheck, Biome, binary compilat
 bun run check
 ```
 
+To replay all auto-discovered local agent trajectories (`agy`, `pi` `bash` + `codemode`, `qwen`, `codex`, `claude`, `opencode`, `rsi-replay`, and `harbor` via `CM_CORPUS_*` or default paths):
+
+```bash
+bun run scripts/corpus-replay.ts
+```
+
 To bump the single-source version (`package.json`), re-verify binaries and tests, create commit + annotated tag `vX.Y.Z`, and push to `origin` (which triggers `.github/workflows/release.yml` to build all 4 targets and publish the GitHub Release):
 
 ```bash

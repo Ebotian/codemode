@@ -4,11 +4,12 @@ Baseline frozen at release **`v0.2.1`** (`cm` V1 deterministic gatekeeper + `cm-
 
 ## 1. Repository Map
 - `src/core/`: policy engine, config, Clang-style pragmas, boundary discovery (`boundary.ts` reads `tddmathcheck scope --json` and `.tddmc/manifest.json`).
+- `src/corpus/`: multi-agent trajectory discovery & replay engine (`sources.ts`, `replay.ts`) covering `agy`, `pi` (`bash` + `codemode`), `qwen`, `codex`, `claude`, `opencode`, `rsi-replay`, and `harbor`.
 - `src/frontends/`: shell lexer/parser/unwrapper & TypeScript AST analyzer (recursive dual-AST penetration).
 - `src/rules/`: deterministic shell (`E1xx`/`E2xx`/`E3xx`) and TS/JS (`E4xx`/`W404`/`W405`) rules.
 - `src/pty/`: standalone atomic PTY/TUI driver (`cm-pty`) — socket daemon (`daemon.ts`, `client.ts`), session runner (`session.ts`, `session-helpers.ts`), profiles (`profiles.ts`), 1D sanitizer & debugger diff (`sanitize.ts`, `diff-debugger.ts`), VT100 cell/attribute parser (`vt100.ts`, `vt100-cells.ts`), symbolic keys (`keys.ts`), and 2D->1D Online Bayesian sparse focus (`tui-bayes.ts`, `tui-extract.ts`, `tui-diff.ts`).
 - `src/version.ts`: single source of truth reading `package.json` `version`.
-- `scripts/`: `check.ts` (`bun run check`) and `release.ts` (`bun run release`).
+- `scripts/`: `check.ts` (`bun run check`), `release.ts` (`bun run release`), and `corpus-replay.ts` (`bun run scripts/corpus-replay.ts`).
 - `test/`: 11 Bun test suites (63 cases), including formal invariant proofs (`pty-bayes-formal.test.ts`), contract pairs (`pairs-*.test.ts`), live `tddmathcheck` integration (`tddmathcheck.test.ts`), and live PTY/TUI tests (`pty-daemon.test.ts`, `pty-tui.test.ts`).
 - `.tddmc/` & `.github/workflows/`: `tddmathcheck 0.3.2` contract sidecar and CI (`ci.yml`) + multi-platform tag release (`release.yml`).
 
@@ -29,6 +30,7 @@ Baseline frozen at release **`v0.2.1`** (`cm` V1 deterministic gatekeeper + `cm-
 3. **Never run `tddmathcheck approve`** as an agent (`E303` hard error; pin updates require a human interactive TTY).
 4. **Verification & Release**:
    - Full CI-parity check: `bun run check` (`tsc --noEmit`, `biome`, compile `dist/cm` & `dist/cm-pty`, both `--selftest`, `cm lint src test scripts --strict`, `bun test`, version parity, `actionlint`).
+   - Empirical multi-agent corpus replay (auto-discovers local `agy`, `pi`, `qwen`, `codex`, `claude`, `opencode`, `rsi-replay`, `harbor` sessions): `bun run scripts/corpus-replay.ts`.
    - Contract-sealed check (when `tddmathcheck` is installed): `tddmathcheck check --strict && tddmathcheck verify local`.
    - Automated release: `bun run release <patch|minor|major|X.Y.Z> [--dry-run] [--no-push]`.
 

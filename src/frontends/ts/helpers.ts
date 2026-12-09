@@ -71,6 +71,33 @@ export function isStaticString(expr: ts.Expression): string | null {
   return null;
 }
 
+const SHELL_CMD_OBJ_KEYS = new Set(["command", "cmd", "CommandLine"]);
+
+export function extractShellCommandArg(
+  argExpr: ts.Expression | undefined,
+): ts.Expression | undefined {
+  if (argExpr === undefined) return undefined;
+  const inner = unwrapParens(argExpr);
+  if (!ts.isObjectLiteralExpression(inner)) {
+    return argExpr;
+  }
+  for (const prop of inner.properties) {
+    if (ts.isPropertyAssignment(prop)) {
+      const key = ts.isIdentifier(prop.name)
+        ? prop.name.text
+        : ts.isStringLiteral(prop.name)
+          ? prop.name.text
+          : null;
+      if (key !== null && SHELL_CMD_OBJ_KEYS.has(key)) {
+        return prop.initializer;
+      }
+    } else if (ts.isShorthandPropertyAssignment(prop) && SHELL_CMD_OBJ_KEYS.has(prop.name.text)) {
+      return prop.name;
+    }
+  }
+  return undefined;
+}
+
 export function getNumericLiteralValue(expr: ts.Expression | undefined): number | null {
   if (expr === undefined) return null;
   const inner = unwrapParens(expr);

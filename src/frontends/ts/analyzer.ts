@@ -7,6 +7,7 @@ import {
 } from "../../core/diagnostic.ts";
 import {
   containsCallTo,
+  extractShellCommandArg,
   getCallCalleeName,
   getNumericLiteralValue,
   getScriptKind,
@@ -25,9 +26,51 @@ export interface TsAnalyzeOptions {
   readonly checkEmbeddedCommand?: (command: string, span: SourceSpan) => readonly Diagnostic[];
 }
 
-const SHELL_CALL_NAMES = new Set(["bash", "exec", "execSync", "sh"]);
+const SHELL_CALL_NAMES = new Set([
+  "bash",
+  "exec",
+  "execSync",
+  "sh",
+  "run_shell_command",
+  "run_command",
+  "exec_command",
+]);
+const TOOLS_SHELL_METHODS = new Set([
+  "bash",
+  "exec",
+  "execSync",
+  "sh",
+  "shell",
+  "shell_command",
+  "run_shell_command",
+  "run_command",
+  "exec_command",
+]);
+const ANY_OWNER_SHELL_METHODS = new Set([
+  "bash",
+  "execSync",
+  "run_shell_command",
+  "run_command",
+  "exec_command",
+]);
 const TIME_CLOCK_NAMES = new Set(["Date.now", "performance.now"]);
 const TIMER_NAMES = new Set(["setTimeout", "setInterval"]);
+
+function isShellCalleeExpression(calleeExpr: ts.Expression): boolean {
+  const inner = unwrapParens(calleeExpr);
+  if (ts.isIdentifier(inner)) {
+    return SHELL_CALL_NAMES.has(inner.text);
+  }
+  if (ts.isPropertyAccessExpression(inner)) {
+    const method = inner.name.text;
+    const owner = unwrapParens(inner.expression);
+    if (ts.isIdentifier(owner) && owner.text === "tools" && TOOLS_SHELL_METHODS.has(method)) {
+      return true;
+    }
+    return ANY_OWNER_SHELL_METHODS.has(method);
+  }
+  return false;
+}
 
 function extractSingleCallFromFunction(
   fn: ts.ArrowFunction | ts.FunctionExpression,
@@ -182,10 +225,11 @@ export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnosti
       return;
     }
 
-    if (mode !== "codemode" || name === null) return;
+    if (mode !== "codemode") return;
 
-    if (SHELL_CALL_NAMES.has(name)) {
-      reportShellEscape(node, node.arguments[0], node.getText(sf));
+    if (isShellCalleeExpression(node.expression)) {
+      const cmdArg = extractShellCommandArg(node.arguments[0]);
+      reportShellEscape(node, cmdArg, node.getText(sf));
     } else if (
       name === "Bun.spawn" ||
       name === "Bun.spawnSync" ||

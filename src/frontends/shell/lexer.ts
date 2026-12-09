@@ -70,6 +70,10 @@ function readRedirectOp(c: LexCursor, dirChar: ">" | "<"): RedirectOp {
     advance(c);
     return "<&";
   }
+  if (peek(c) === ">") {
+    advance(c);
+    return "<>";
+  }
   return "<";
 }
 

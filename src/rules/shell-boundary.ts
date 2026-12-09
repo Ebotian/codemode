@@ -4,7 +4,14 @@ import type { Redirect } from "../frontends/shell/ast.ts";
 import type { InspectedCommand } from "../frontends/shell/unwrap.ts";
 
 function isOutputRedirect(r: Redirect): boolean {
-  if (r.op === ">" || r.op === ">>" || r.op === ">|" || r.op === "&>" || r.op === "&>>") {
+  if (
+    r.op === ">" ||
+    r.op === ">>" ||
+    r.op === ">|" ||
+    r.op === "<>" ||
+    r.op === "&>" ||
+    r.op === "&>>"
+  ) {
     return true;
   }
   if (r.op === ">&") {

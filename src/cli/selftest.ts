@@ -11,6 +11,7 @@ import {
 import { APP_VERSION } from "../version.ts";
 import { CM_PRIME_CARD, parseCliArgs } from "./args.ts";
 import { evaluateAgyHookInput } from "./hook-agy.ts";
+import { EXTRA_SELFTEST_CASES } from "./selftest-extra.ts";
 
 interface SelftestCase {
   readonly name: string;
@@ -480,7 +481,7 @@ export function runSelftest(): { readonly ok: boolean; readonly output: string }
   const lines: string[] = [`cm ${APP_VERSION}  selftest`];
   let failed = 0;
 
-  for (const c of SELFTEST_CASES) {
+  for (const c of [...SELFTEST_CASES, ...EXTRA_SELFTEST_CASES]) {
     try {
       c.run();
       lines.push(`  ok    ${c.name}`);
