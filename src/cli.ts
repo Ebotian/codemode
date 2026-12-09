@@ -4,6 +4,7 @@ import { CM_PRIME_CARD, HELP_TEXT, parseCliArgs } from "./cli/args.ts";
 import { renderExplainAll, renderExplainCode } from "./cli/explain.ts";
 import { runAgyHook } from "./cli/hook-agy.ts";
 import { runSelftest } from "./cli/selftest.ts";
+import { evaluateAudit, renderAuditAscii } from "./core/audit.ts";
 import { loadConfig } from "./core/config.ts";
 import {
   type Diagnostic,
@@ -158,6 +159,16 @@ function main(): number {
       cfgRes.config,
     );
     return emitVerdict(verdict, action.json);
+  }
+
+  if (action.kind === "audit") {
+    const report = evaluateAudit({ cwd: absDir, strict: action.strict }, cfgRes.config);
+    if (action.json) {
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    } else {
+      process.stdout.write(`${renderAuditAscii(report)}\n`);
+    }
+    return report.ok ? 0 : 2;
   }
 
   // action.kind === "lint"

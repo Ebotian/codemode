@@ -13,6 +13,7 @@ export type DiagnosticSelector = DiagnosticCode | DiagnosticGroup;
 export type PythonToolchainMode = "auto" | "uv" | "off";
 export type JsToolchainMode = "auto" | "bun" | "off";
 export type TddMathcheckMode = "auto" | "required" | "off";
+export type ContractEditMode = "sidecar" | "strict";
 
 export interface DiagnosticsConfig {
   readonly error: readonly DiagnosticSelector[];
@@ -30,9 +31,14 @@ export interface CodemodeConfig {
   readonly forbidShell: boolean;
 }
 
+export interface BoundaryConfig {
+  readonly contractEdit: ContractEditMode;
+}
+
 export interface CmConfig {
   readonly diagnostics: DiagnosticsConfig;
   readonly readonly: readonly string[];
+  readonly boundary: BoundaryConfig;
   readonly toolchain: ToolchainConfig;
   readonly codemode: CodemodeConfig;
   readonly tddmathcheck: TddMathcheckMode;
@@ -47,6 +53,9 @@ export const DEFAULT_CONFIG: CmConfig = {
     werror: false,
   },
   readonly: [],
+  boundary: {
+    contractEdit: "sidecar",
+  },
   toolchain: {
     python: "auto",
     js: "auto",
@@ -179,6 +188,21 @@ export function parseConfigObject(
   const ro = parseStringArray(raw.readonly, "readonly");
   if (!ro.ok) return ro;
 
+  let boundary = DEFAULT_CONFIG.boundary;
+  if (raw.boundary !== undefined) {
+    if (!isPlainObject(raw.boundary)) {
+      return { ok: false, error: `'boundary' must be an object` };
+    }
+    const ce = parseEnum(
+      raw.boundary.contractEdit,
+      ["sidecar", "strict"],
+      "sidecar",
+      "boundary.contractEdit",
+    );
+    if (!ce.ok) return ce;
+    boundary = { contractEdit: ce.value };
+  }
+
   let toolchain = DEFAULT_CONFIG.toolchain;
   if (raw.toolchain !== undefined) {
     if (!isPlainObject(raw.toolchain)) {
@@ -222,6 +246,7 @@ export function parseConfigObject(
     config: {
       diagnostics: diag.value,
       readonly: ro.value,
+      boundary,
       toolchain,
       codemode,
       tddmathcheck: tmc.value,

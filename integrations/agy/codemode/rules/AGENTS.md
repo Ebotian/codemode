@@ -5,5 +5,5 @@
 - **On a hook denial**: apply the reported `fix[CODE]` (or inspect `cm explain CODE`) instead of retrying unfixed or working around it.
 - **No blind sleep/polling (`E101`)**: never run `sleep`, `Bun.sleep`, `time.sleep`, or shell busy-wait loops; use `schedule`, wait for reactive task completion notifications, or run explicit readiness checks.
 - **Fail-loud pipelines (`E106`)**: prefix fallible producers (`bun test`, `bun build`, `cargo`, `g++`, `make`, `pytest`) piped into `head`/`tail`/`tee` with `set -o pipefail;`.
-- **Contract boundaries (`E301`/`E302`/`E303`)**: edit only `@RW` subject paths when a `.tddmc/` contract exists; never alter `@RO` contracts/policy or run `tddmathcheck approve`.
+- **Contract boundaries (`E301`/`E302`/`E303`)**: gatekeeper/sidecar ledger (`.tddmc/**`, `cm.config.json`, `tddmathcheck approve`) and shell writes to `@RO` are hard-blocked; contract edits via `write_file`/`edit_file` are audited via `cm audit` (`git diff` + `tddmathcheck` pin drift) and require human `tddmathcheck approve`.
 - **Interactive CLI & 2D TUI (`cm-pty`)**: for `gdb`/`lldb`/`pdb`/REPLs or 2D TUIs (`top`, `htop`, `btop`, `glances`, `ncdu`, `tracexec`), load the `cm-pty` skill or run `cm-pty --prime` rather than hanging `run_command` or writing ad-hoc `pty` + `sleep` scripts.

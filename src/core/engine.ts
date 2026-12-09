@@ -7,7 +7,7 @@ import { evaluateShellHygiene } from "../rules/shell-hygiene.ts";
 import { evaluateShellToolchain } from "../rules/shell-toolchain.ts";
 import { type BoundaryContext, buildBoundaryContext, checkWriteBoundary } from "./boundary.ts";
 import type { DiagnosticCode } from "./codes.ts";
-import { type CmConfig, resolveEffectiveSeverity } from "./config.ts";
+import { type CmConfig, type ContractEditMode, resolveEffectiveSeverity } from "./config.ts";
 import {
   type Diagnostic,
   formatFileRepro,
@@ -47,6 +47,7 @@ export interface PathWriteEvalInput {
   readonly cwd: string;
   readonly only?: DiagnosticCode;
   readonly strict?: boolean;
+  readonly mode?: ContractEditMode;
   readonly boundary?: BoundaryContext;
 }
 
@@ -247,6 +248,27 @@ export function evaluatePathWrite(input: PathWriteEvalInput, config: CmConfig): 
   const hit = checkWriteBoundary(input.filePath, input.cwd, bRes.boundary);
   if (hit === null) {
     return makeVerdict([]);
+  }
+  const effectiveMode: ContractEditMode =
+    input.strict === true ? "strict" : (input.mode ?? config.boundary.contractEdit);
+  if (hit.tier === "contract" && effectiveMode === "sidecar") {
+    if (input.only !== undefined && input.only !== hit.code) {
+      return makeVerdict([]);
+    }
+    return makeVerdict([
+      {
+        code: hit.code,
+        severity: "warn",
+        span,
+        message: `contract path '${hit.normalizedPath}' modified (sidecar-audited)`,
+        notes: [
+          hit.reason,
+          "audited via git diff and tddmathcheck pin drift; run 'cm audit' to review",
+        ],
+        fix: `review with 'git diff -- ${hit.normalizedPath}' or revert with 'git restore -- ${hit.normalizedPath}'`,
+        repro: "cm audit",
+      },
+    ]);
   }
   return finalizeDiagnostics(
     [

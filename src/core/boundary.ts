@@ -11,8 +11,11 @@ export interface BoundaryContext {
   readonly tddMathcheckContractGlobs: readonly string[];
 }
 
+export type BoundaryTier = "gatekeeper" | "ledger" | "contract";
+
 export interface BoundaryHit {
   readonly code: "E301" | "E302";
+  readonly tier: BoundaryTier;
   readonly normalizedPath: string;
   readonly reason: string;
 }
@@ -235,6 +238,18 @@ function relativePosix(baseDir: string, absTarget: string): string | null {
   return rel;
 }
 
+function isTddLedgerPath(relToTdd: string, dirPrefixes: readonly string[]): boolean {
+  if (relToTdd === ".tddmc" || relToTdd.startsWith(".tddmc/")) {
+    return true;
+  }
+  for (const prefix of dirPrefixes) {
+    if (relToTdd === prefix || relToTdd.startsWith(`${prefix}/`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function checkWriteBoundary(
   targetPath: string,
   cwd: string,
@@ -248,6 +263,7 @@ export function checkWriteBoundary(
     if (relToRoot !== null && matchGlob(relToRoot, pat)) {
       return {
         code: "E301",
+        tier: "gatekeeper",
         normalizedPath: relToRoot,
         reason: `protected gatekeeper/hook configuration '${pat}'`,
       };
@@ -256,6 +272,7 @@ export function checkWriteBoundary(
     if (baseName === "cm.config.json") {
       return {
         code: "E301",
+        tier: "gatekeeper",
         normalizedPath: baseCheckPath,
         reason: "protected gatekeeper configuration 'cm.config.json'",
       };
@@ -267,6 +284,7 @@ export function checkWriteBoundary(
       if (matchGlob(relToRoot, pat)) {
         return {
           code: "E302",
+          tier: "contract",
           normalizedPath: relToRoot,
           reason: `matched configured readonly pattern '${pat}'`,
         };
@@ -277,26 +295,27 @@ export function checkWriteBoundary(
   if (boundary.tddMathcheckRoot !== null) {
     const relToTdd = relativePosix(boundary.tddMathcheckRoot, absTarget);
     if (relToTdd !== null) {
+      if (isTddLedgerPath(relToTdd, boundary.tddMathcheckDirPrefixes)) {
+        return {
+          code: "E302",
+          tier: "ledger",
+          normalizedPath: relToTdd,
+          reason: "protected tddmathcheck ledger/evidence path",
+        };
+      }
       if (boundary.tddMathcheckReadonlyFiles.has(relToTdd)) {
         return {
           code: "E302",
+          tier: "contract",
           normalizedPath: relToTdd,
           reason: "protected tddmathcheck readonly contract/policy path",
         };
-      }
-      for (const prefix of boundary.tddMathcheckDirPrefixes) {
-        if (relToTdd === prefix || relToTdd.startsWith(`${prefix}/`)) {
-          return {
-            code: "E302",
-            normalizedPath: relToTdd,
-            reason: `protected tddmathcheck evidence directory '${prefix}'`,
-          };
-        }
       }
       for (const pat of boundary.tddMathcheckContractGlobs) {
         if (matchGlob(relToTdd, pat)) {
           return {
             code: "E302",
+            tier: "contract",
             normalizedPath: relToTdd,
             reason: `protected tddmathcheck contract glob '${pat}'`,
           };

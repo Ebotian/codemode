@@ -132,7 +132,7 @@ function formatDenialReason(diagnostics: readonly Diagnostic[], kind: "command" 
   }
   if (kind === "path" || codes.has("E301") || codes.has("E302") || codes.has("E303")) {
     parts.push(
-      "AGY hint[E3xx]: edit only @RW subject paths; @RO contracts, policy, and gatekeeper configs require human action.",
+      "AGY hint[E3xx]: gatekeeper/sidecar configs (.tddmc, cm.config.json, approve) and shell writes to @RO are forbidden.",
     );
   }
 

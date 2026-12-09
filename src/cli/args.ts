@@ -31,6 +31,12 @@ export type CliAction =
       readonly strict: boolean;
     }
   | {
+      readonly kind: "audit";
+      readonly dir: string;
+      readonly json: boolean;
+      readonly strict: boolean;
+    }
+  | {
       readonly kind: "hook";
       readonly target: "agy";
     }
@@ -46,7 +52,7 @@ export type ParseCliResult =
 export const CM_PRIME_CARD = [
   "@CM       Deterministic agent policy & discipline gatekeeper (pure ASCII, zero MCP).",
   "@CMD      cm gate [--json] [--strict] -- <shell-cmd> | cm gate --path <file>",
-  "          cm lint <paths...> [--json] [--strict] | cm hook agy | cm explain [CODE]",
+  "          cm lint <paths...> [--json] [--strict] | cm audit [--json] | cm hook agy",
   "@RULE     Apply reported fix[CODE] or inspect cm explain CODE before retrying.",
   "          E3xx (E301/E302/E303) are non-suppressible hard errors (boundaries & approve).",
   "          Suppress non-hard codes only with reason: // cm-next[CODE]: <reason>.",
@@ -66,6 +72,7 @@ export const HELP_TEXT = [
   "                               Evaluate a file write path against boundary rules",
   "  lint <paths...> [--only CODE] [--json] [--strict]",
   "                               Check TS/JS files and suppression pragmas",
+  "  audit [--json] [--strict]    Report Git working-tree boundary/contract drift",
   "  hook agy                     Evaluate Antigravity PreToolUse JSON from stdin",
   "  explain [CODE]               Show specification and examples for a code",
   "",
@@ -247,6 +254,19 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
         json,
         strict,
       },
+    };
+  }
+
+  if (commandName === "audit") {
+    if (positional.length > 0) {
+      return { ok: false, error: "audit accepts no positional arguments" };
+    }
+    if (only !== undefined) {
+      return { ok: false, error: "'--only' is not valid with 'audit'" };
+    }
+    return {
+      ok: true,
+      action: { kind: "audit", dir, json, strict },
     };
   }
 

@@ -3,7 +3,7 @@
 Baseline frozen at release **`v0.2.1`** (`cm` V1 deterministic gatekeeper + `cm-pty` v1.2 streaming/2D TUI driver + `OnlineBayesFocus` formal learner).
 
 ## 1. Repository Map
-- `src/core/`: policy engine, config, Clang-style pragmas, boundary discovery (`boundary.ts` reads `tddmathcheck scope --json` and `.tddmc/manifest.json`).
+- `src/core/`: policy engine, config, Clang-style pragmas, boundary tiers (`boundary.ts`: `gatekeeper`/`ledger`/`contract` via `tddmathcheck scope --json` and `.tddmc/manifest.json`), and Git-backed drift reporter (`audit.ts`: `cm audit`).
 - `src/corpus/`: multi-agent trajectory discovery & replay engine (`sources.ts`, `replay.ts`) covering `agy`, `pi` (`bash` + `codemode`), `qwen`, `codex`, `claude`, `opencode`, `rsi-replay`, and `harbor`.
 - `src/frontends/`: shell lexer/parser/unwrapper & TypeScript AST analyzer (recursive dual-AST penetration).
 - `src/rules/`: deterministic shell (`E1xx`/`E2xx`/`E3xx`) and TS/JS (`E4xx`/`W404`/`W405`) rules.

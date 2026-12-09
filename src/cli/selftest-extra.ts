@@ -1,12 +1,15 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { evaluateAudit, renderAuditAscii } from "../core/audit.ts";
 import type { BoundaryContext } from "../core/boundary.ts";
-import { type CmConfig, DEFAULT_CONFIG } from "../core/config.ts";
+import { type CmConfig, DEFAULT_CONFIG, parseConfigObject } from "../core/config.ts";
 import { renderDiagnosticsAscii, type Verdict } from "../core/diagnostic.ts";
-import { evaluateCodemode, evaluateCommand } from "../core/engine.ts";
+import { evaluateCodemode, evaluateCommand, evaluatePathWrite } from "../core/engine.ts";
 import { evaluateCorpusEntries, renderCorpusReportAscii } from "../corpus/replay.ts";
 import { collectLocalCorpora } from "../corpus/sources.ts";
+import { parseCliArgs } from "./args.ts";
+import { evaluateAgyHookInput } from "./hook-agy.ts";
 
 export interface ExtraSelftestCase {
   readonly name: string;
@@ -246,6 +249,233 @@ export const EXTRA_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
         assert(isPureAscii(ascii) && ascii.includes("@CORPUS"), "invalid ASCII corpus report");
       } finally {
         rmSync(root, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    name: "hook agy enforces sidecar ledger (.tddmc/E301/E303) while deferring @RO file edits",
+    run: () => {
+      const cwd = process.cwd();
+      const hasTddmc = existsSync(path.join(cwd, ".tddmc", "manifest.json"));
+
+      if (hasTddmc) {
+        const denyLedger = evaluateAgyHookInput(
+          JSON.stringify({
+            cwd,
+            toolCall: {
+              name: "edit_file",
+              args: { Path: path.join(cwd, ".tddmc", "matrix.json") },
+            },
+          }),
+        );
+        assert(
+          denyLedger.decision === "deny" && denyLedger.reason.includes("E302"),
+          "hook agy must deny .tddmc ledger edit",
+        );
+
+        const deferContract = evaluateAgyHookInput(
+          JSON.stringify({
+            cwd,
+            toolCall: {
+              name: "edit_file",
+              args: { Path: path.join(cwd, "test", "cli.test.ts") },
+            },
+          }),
+        );
+        assert(
+          deferContract.decision === "allow",
+          "hook agy should defer non-ledger @RO file edit to git + sidecar pin drift",
+        );
+      }
+
+      const denyE301 = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd,
+          toolCall: { name: "edit_file", args: { Path: path.join(cwd, "cm.config.json") } },
+        }),
+      );
+      assert(
+        denyE301.decision === "deny" && denyE301.reason.includes("E301"),
+        "hook agy must deny E301 cm.config.json edit",
+      );
+
+      const denyShellWrite = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd,
+          toolCall: { name: "run_command", args: { CommandLine: "echo x >> .tddmc/matrix.json" } },
+        }),
+      );
+      assert(
+        denyShellWrite.decision === "deny" && denyShellWrite.reason.includes("E302"),
+        "hook agy must deny shell redirect to .tddmc",
+      );
+
+      const denyApprove = evaluateAgyHookInput(
+        JSON.stringify({
+          cwd,
+          toolCall: { name: "run_command", args: { CommandLine: "tddmathcheck approve local" } },
+        }),
+      );
+      assert(
+        denyApprove.decision === "deny" && denyApprove.reason.includes("E303"),
+        "hook agy must deny E303 approve",
+      );
+    },
+  },
+  {
+    name: "boundary tiers classify gatekeeper/ledger/contract and gate --path respects contractEdit",
+    run: () => {
+      const gp = parseCliArgs(["gate", "--path", "test/cli.test.ts"], "/workspace");
+      assert(gp.ok && gp.action.kind === "gate-path", "gate --path should parse");
+      const conflict = parseCliArgs(["gate", "--path", "a.ts", "--", "ls"], "/workspace");
+      assert(!conflict.ok, "gate --path with command should fail");
+      const wrongCmd = parseCliArgs(["lint", "--path", "a.ts"], "/workspace");
+      assert(!wrongCmd.ok, "lint --path should fail");
+
+      const cfgBlock = evaluatePathWrite(
+        { filePath: "cm.config.json", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(cfgBlock, "E301", "path-gatekeeper-E301");
+
+      const ledgerBlock = evaluatePathWrite(
+        { filePath: ".tddmc/matrix.json", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(ledgerBlock, "E302", "path-ledger-tddmc-E302");
+
+      const evidenceBlock = evaluatePathWrite(
+        { filePath: ".build/evidence/r.json", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(evidenceBlock, "E302", "path-ledger-evidence-E302");
+
+      const sidecarWarn = evaluatePathWrite(
+        { filePath: "test/cli.test.ts", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assert(
+        sidecarWarn.ok &&
+          sidecarWarn.warnCount === 1 &&
+          sidecarWarn.diagnostics[0]?.code === "E302",
+        "sidecar mode should emit warn-only E302 on contract edit",
+      );
+
+      const strictBlock = evaluatePathWrite(
+        { filePath: "test/cli.test.ts", cwd: "/workspace", strict: true, boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(strictBlock, "E302", "strict-contract-E302");
+
+      const subjOk = evaluatePathWrite(
+        { filePath: "src/app.ts", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        DEFAULT_CONFIG,
+      );
+      assert(subjOk.ok && subjOk.diagnostics.length === 0, "subject path should pass cleanly");
+
+      const malformed = evaluateAgyHookInput("{broken");
+      assert(malformed.decision === "allow", "hook agy should fail open on malformed JSON");
+    },
+  },
+  {
+    name: "boundary.contractEdit config validation and cm audit Git drift classification",
+    run: () => {
+      const strictCfg = parseConfigObject({ boundary: { contractEdit: "strict" } });
+      assert(
+        strictCfg.ok && strictCfg.config.boundary.contractEdit === "strict",
+        "boundary.contractEdit strict should parse",
+      );
+      const badCfg = parseConfigObject({ boundary: { contractEdit: "bogus" } });
+      assert(!badCfg.ok, "invalid boundary.contractEdit must reject");
+
+      const auditArgs = parseCliArgs(["audit", "--json", "--strict"], "/workspace");
+      assert(
+        auditArgs.ok &&
+          auditArgs.action.kind === "audit" &&
+          auditArgs.action.json &&
+          auditArgs.action.strict,
+        "cm audit flags should parse",
+      );
+      const badAuditOnly = parseCliArgs(["audit", "--only", "E302"], "/workspace");
+      assert(!badAuditOnly.ok, "cm audit --only must reject");
+
+      if (Bun.which("git") === null) return;
+      const tmpBase = process.env.TMPDIR ?? os.tmpdir();
+      const repoDir = path.join(tmpBase, `cm-audit-selftest-${process.pid}-${Date.now()}`);
+      try {
+        mkdirSync(path.join(repoDir, "src"), { recursive: true });
+        mkdirSync(path.join(repoDir, "contracts"), { recursive: true });
+        writeFileSync(
+          path.join(repoDir, "cm.config.json"),
+          JSON.stringify({ readonly: ["contracts/*.json"], tddmathcheck: "off" }),
+        );
+        writeFileSync(path.join(repoDir, "src", "app.ts"), "export const x = 1;\n");
+        writeFileSync(path.join(repoDir, "contracts", "spec.json"), '{"v":1}\n');
+
+        Bun.spawnSync(["git", "-C", repoDir, "init", "-q"], { stdout: "pipe", stderr: "pipe" });
+        Bun.spawnSync(["git", "-C", repoDir, "add", "."], { stdout: "pipe", stderr: "pipe" });
+        const commitRes = Bun.spawnSync(
+          [
+            "git",
+            "-C",
+            repoDir,
+            "-c",
+            "user.name=cm",
+            "-c",
+            "user.email=cm@local",
+            "commit",
+            "-q",
+            "--no-gpg-sign",
+            "-m",
+            "init",
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        );
+        if (commitRes.exitCode !== 0) return;
+
+        const cfg: CmConfig = {
+          ...DEFAULT_CONFIG,
+          readonly: ["contracts/*.json"],
+          tddmathcheck: "off",
+        };
+        const cleanAudit = evaluateAudit({ cwd: repoDir }, cfg);
+        assert(cleanAudit.ok && cleanAudit.dirtyCount === 0, "clean repo audit must pass");
+
+        writeFileSync(path.join(repoDir, "src", "app.ts"), "export const x = 2;\n");
+        writeFileSync(path.join(repoDir, "contracts", "spec.json"), '{"v":2}\n');
+
+        const sidecarAudit = evaluateAudit({ cwd: repoDir }, cfg);
+        assert(
+          sidecarAudit.ok &&
+            sidecarAudit.rwCount === 1 &&
+            sidecarAudit.contractDrift.length === 1 &&
+            sidecarAudit.gatekeeperDrift.length === 0,
+          "sidecar audit classifies rw + contractDrift as ok",
+        );
+        const ascii = renderAuditAscii(sidecarAudit);
+        assert(
+          isPureAscii(ascii) &&
+            ascii.includes("@AUDIT") &&
+            ascii.includes("@DRIFT") &&
+            ascii.includes("@NEXT") &&
+            ascii.includes("@ROLLBACK git restore -- contracts/spec.json"),
+          "renderAuditAscii missing expected pure-ASCII sections",
+        );
+
+        const strictAudit = evaluateAudit({ cwd: repoDir, strict: true }, cfg);
+        assert(!strictAudit.ok, "strict audit must fail on contractDrift");
+
+        writeFileSync(
+          path.join(repoDir, "cm.config.json"),
+          JSON.stringify({ readonly: [], tddmathcheck: "off" }),
+        );
+        const gkAudit = evaluateAudit({ cwd: repoDir }, cfg);
+        assert(
+          !gkAudit.ok && gkAudit.gatekeeperDrift.length === 1,
+          "gatekeeperDrift must always block audit",
+        );
+      } finally {
+        rmSync(repoDir, { recursive: true, force: true });
       }
     },
   },
