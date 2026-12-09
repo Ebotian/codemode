@@ -273,7 +273,7 @@ export function resolveProfile(
     return {
       name: "python",
       argv: [cmd, "-u", "-q", ...rest],
-      env: { TERM: "dumb", NO_COLOR: "1", PYTHONUNBUFFERED: "1" },
+      env: { TERM: "dumb", NO_COLOR: "1", PYTHONUNBUFFERED: "1", PYTHON_BASIC_REPL: "1" },
       promptRegex: customPrompt ?? /(?:>>>|\.\.\.)\s*$/,
       defaultOpenTimeoutMs: 5000,
       defaultSendTimeoutMs: 8000,

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import type { DaemonRequest, DaemonResponse } from "./protocol.ts";
@@ -111,11 +112,17 @@ function spawnDaemonProcess(socketPath: string, override?: readonly string[]): v
     }
   }
   const cmd = resolveDaemonCommand(socketPath, override);
-  const child = Bun.spawn([...cmd], {
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
+  const [bin, ...rest] = cmd;
+  if (bin === undefined) {
+    throw new Error("cannot resolve daemon command binary");
+  }
+  const child = spawn(bin, rest, {
+    detached: true,
+    stdio: "ignore",
     env: process.env,
+  });
+  child.on("error", (err) => {
+    process.stderr.write(`cm-pty daemon spawn error: ${err.message}\n`);
   });
   child.unref();
 }

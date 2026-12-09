@@ -139,12 +139,14 @@ export async function terminateProcessTree(
   proc: Bun.Subprocess<"ignore", "pipe", "pipe"> | Bun.Subprocess,
   logWarn: (msg: string) => void,
 ): Promise<void> {
+  if (proc.exitCode !== null) return;
   const signalTree = (sig: "SIGTERM" | "SIGKILL"): void => {
+    if (proc.pid <= 1 || proc.pid === process.pid) return;
     try {
       process.kill(-proc.pid, sig);
     } catch (err) {
       try {
-        proc.kill(sig);
+        process.kill(proc.pid, sig);
       } catch (innerErr) {
         const e1 = err instanceof Error ? err.message : String(err);
         const e2 = innerErr instanceof Error ? innerErr.message : String(innerErr);
