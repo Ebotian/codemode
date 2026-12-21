@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import os from "node:os";
 import path from "node:path";
 import * as readline from "node:readline";
-import { validateJsonlRfc2119, verifyLivePiExtension } from "./verify-pi-live.ts";
+import { validateControlJsonl, verifyLivePiExtension } from "./verify-pi-live.ts";
 
 interface ExtractedCall {
   readonly id: number;
@@ -172,7 +172,7 @@ async function main(): Promise<number> {
     }
     if (resp.decision === "deny") {
       if (stat !== undefined) stat.blocked++;
-      const check = validateJsonlRfc2119(resp.reason ?? "");
+      const check = validateControlJsonl(resp.reason ?? "", "blocked");
       if (!check.ok) {
         jsonlInvalid++;
         process.stderr.write(`invalid JSONL reason for id ${call.id}: ${check.error}\n`);
@@ -226,12 +226,12 @@ async function main(): Promise<number> {
       const r1 = pass2.responses.get(100_000 + idx);
       if (r1?.decision === "deny") {
         roGlobDenied++;
-        if (!validateJsonlRfc2119(r1.reason ?? "").ok) jsonlInvalid++;
+        if (!validateControlJsonl(r1.reason ?? "", "blocked").ok) jsonlInvalid++;
       }
       const r2 = pass2.responses.get(200_000 + idx);
       if (r2?.decision === "deny") {
         roExecDenied++;
-        if (!validateJsonlRfc2119(r2.reason ?? "").ok) jsonlInvalid++;
+        if (!validateControlJsonl(r2.reason ?? "", "blocked").ok) jsonlInvalid++;
       }
     }
   } finally {

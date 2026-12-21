@@ -15,7 +15,7 @@ Usage:
   cm-pty [--socket PATH] <command> [options]
 
 Commands:
-  open [--id NAME] [--profile P] [--prompt RE] [--with-init] [--timeout MS] [--idle MS]
+  open [--id NAME] [--profile P] [--cols N] [--rows N] [--prompt RE] [--with-init] [--timeout MS] [--idle MS]
        [--max-lines N] [--max-bytes N] [--focus-pane N] [--bare|--json] -- <cmd...>
   send <id> [command] [--expect RE] [--timeout MS] [--idle MS] [--max-lines N]
        [--max-bytes N] [--focus-pane N] [--full] [--bare|--json]
@@ -50,7 +50,7 @@ Exit codes: 0 = ok, 1 = session/runtime error, 2 = usage error, 3 = internal err
 
 export const PRIME_CARD = [
   "@CM-PTY   Stateful streaming + 2D TUI PTY driver (1D delta output, zero MCP).",
-  "@CMD      cm-pty open --id <name> [--profile auto|gdb|lldb|pwndbg|gef|r2|python|tui|raw] -- <cmd...>",
+  "@CMD      cm-pty open --id <name> [--profile auto|gdb|lldb|pwndbg|gef|r2|python|tui|raw] [--cols N] [--rows N] -- <cmd...>",
   "          cm-pty send <id> [cmd] [--timeout MS] (or pipe multi-line commands via stdin)",
   "          cm-pty key <id> <Up|Down|Enter|Tab|F1..F12|C-c|q> | screen <id> [--pane N] [--full]",
   "          cm-pty log <id> [--tail N] [--lines A-B] | read <id> | interrupt <id> | list | close <id|--all>",

@@ -389,8 +389,11 @@ export const TOOL_PRIORITY_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
         );
         const strictNoHint = runHook("rg -n foo src/app.ts");
         assert(
-          strictNoHint.decision === "deny" && strictNoHint.reason.includes("hookGate=strict"),
-          "hookGate=strict denial should report strict policy hint",
+          strictNoHint.decision === "deny" &&
+            strictNoHint.reason.includes("BLOCKED[W203/W204]") &&
+            strictNoHint.reason.includes("self-exemption disabled") &&
+            !strictNoHint.reason.includes("hookGate"),
+          "hookGate=strict denial should report clean BLOCKED message without hookGate leak",
         );
 
         // 6. Human opt-out via hookGate=off or diagnostics.warn / diagnostics.off

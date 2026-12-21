@@ -137,7 +137,7 @@ export function applyShellPragmas(
           makeShellPragmaDiag(
             "E002",
             comment.span,
-            `self-exemption for '${rawCode}' is disabled by policy (toolPriority.hookGate=strict)`,
+            `self-exemption for '${rawCode}' is disabled by policy`,
             trimmed,
             "remove '# cm-allow' and apply the reported tool fix",
             repro,

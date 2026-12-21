@@ -60,20 +60,10 @@ export interface GateSectionOptions {
   readonly availableTools: readonly string[] | undefined;
 }
 
-export function buildGateSectionJsonl(opts: GateSectionOptions): string {
+export function buildGateSection(opts: GateSectionOptions): string {
   const lines = [
-    JSON.stringify({
-      id: "cm.gate",
-      level: "MUST",
-      scope: "tool_call",
-      rule: "On gate denial, apply fix or exempt pragma before retry; MUST NOT bypass.",
-    }),
-    JSON.stringify({
-      id: "cm.hygiene",
-      level: "MUST",
-      scope: "bash",
-      rule: "E101: no sleep/time.sleep (<=0.5s socket pacing ok); E106: 'set -o pipefail; <cmd> | head/tail/tee' for python3/gcc/make/cargo/bun/node/./bin.",
-    }),
+    "gate: blocked calls do not run; retry with fix or exempt pragma (never bypass).",
+    "hygiene: E101 no sleep/time.sleep (<=0.5s socket pacing ok); E106 'set -o pipefail; <cmd> | head/tail/tee' for python3/gcc/make/cargo/bun/node/./bin.",
   ];
 
   if (opts.toolGate === "soft" || opts.toolGate === "strict") {
@@ -82,36 +72,17 @@ export function buildGateSectionJsonl(opts: GateSectionOptions): string {
       const substitutions = activeTools.map((tool) => GATE_PRIORITY_DECLARATIONS[tool]).join("; ");
       const exemptSuffix =
         opts.toolGate === "soft" ? " | exempt: # cm-allow[W203,W204]: <reason>" : "";
-      lines.push(
-        JSON.stringify({
-          id: "cm.priority",
-          level: opts.toolGate === "strict" ? "MUST" : "SHOULD",
-          scope: "bash",
-          rule: `W203/W204: ${substitutions}${exemptSuffix}`,
-        }),
-      );
+      lines.push(`priority: W203/W204 block unless using ${substitutions}${exemptSuffix}`);
     }
   }
 
   if (opts.hasPty) {
     lines.push(
-      JSON.stringify({
-        id: "cm.pty",
-        level: "MUST",
-        scope: "interactive",
-        rule: "Use tools.cm_pty for interactive debuggers/REPLs/TUIs; tools.bash for one-shot/script runs.",
-      }),
+      "pty: tools.cm_pty for interactive debuggers/REPLs/TUIs; tools.bash for one-shot/script runs.",
     );
   }
   if (opts.hasRo) {
-    lines.push(
-      JSON.stringify({
-        id: "cm.ro",
-        level: "MUST NOT",
-        scope: "write,edit,bash",
-        rule: "Modify @RO paths enforced by active CLI policy.",
-      }),
-    );
+    lines.push("readonly: @RO paths blocked on write/edit/bash.");
   }
   return lines.join("\n");
 }

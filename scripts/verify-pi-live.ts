@@ -22,6 +22,7 @@ function ensurePiHostPlugin(): void {
           Type: {
             Object: (props: unknown) => ({ type: "object", properties: props }),
             String: () => ({ type: "string" }),
+            Number: () => ({ type: "number" }),
             Integer: () => ({ type: "integer" }),
             Boolean: () => ({ type: "boolean" }),
             Null: () => ({ type: "null" }),
@@ -38,7 +39,7 @@ function ensurePiHostPlugin(): void {
   });
 }
 
-const VALID_RFC2119 = new Set(["MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY"]);
+const FORBIDDEN_CONTROL_KEYS = ["level", "kind", "rule", "span", "notes", "repro"] as const;
 
 function isPureAscii(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
@@ -50,7 +51,10 @@ function isPureAscii(text: string): boolean {
   return true;
 }
 
-export function validateJsonlRfc2119(text: string): {
+export function validateControlJsonl(
+  text: string,
+  expectedMode?: "blocked" | "hint",
+): {
   readonly ok: boolean;
   readonly codes: string[];
   readonly error?: string;
@@ -73,18 +77,71 @@ export function validateJsonlRfc2119(text: string): {
       return { ok: false, codes, error: `line ${i} is not JSON object` };
     }
     const obj = parsed as Record<string, unknown>;
-    if (obj.kind === "truncated") continue;
-    if (typeof obj.level !== "string" || !VALID_RFC2119.has(obj.level)) {
-      return { ok: false, codes, error: `missing/invalid RFC 2119 level '${String(obj.level)}'` };
+    for (const badKey of FORBIDDEN_CONTROL_KEYS) {
+      if (badKey in obj) {
+        return { ok: false, codes, error: `forbidden key '${badKey}' at line ${i}` };
+      }
     }
-    if (typeof obj.rule !== "string" || obj.rule.length === 0) {
-      return { ok: false, codes, error: `missing rule at line ${i}` };
+    const isBlocked = obj.blocked === true;
+    const isHint = obj.hint === true;
+    if (isBlocked === isHint) {
+      return {
+        ok: false,
+        codes,
+        error: `line ${i} must set exactly one of blocked:true or hint:true`,
+      };
+    }
+    if (expectedMode === "blocked" && !isBlocked) {
+      return { ok: false, codes, error: `line ${i} expected blocked:true` };
+    }
+    if (expectedMode === "hint" && !isHint) {
+      return { ok: false, codes, error: `line ${i} expected hint:true` };
+    }
+    if (obj.truncated === true) {
+      if (!isBlocked || typeof obj.omitted !== "number") {
+        return { ok: false, codes, error: `invalid truncated row at line ${i}` };
+      }
+      continue;
     }
     if (typeof obj.code === "string") {
+      if (typeof obj.reason !== "string" || obj.reason.length === 0) {
+        return { ok: false, codes, error: `missing reason at line ${i}` };
+      }
       codes.push(obj.code);
+    } else if (!isBlocked || typeof obj.note !== "string" || obj.note.length === 0) {
+      return { ok: false, codes, error: `missing code or blocked note at line ${i}` };
     }
   }
   return { ok: true, codes };
+}
+
+export function validateTagLines(text: string): {
+  readonly ok: boolean;
+  readonly tags: ReadonlyMap<string, string>;
+  readonly error?: string;
+} {
+  const tags = new Map<string, string>();
+  if (text.length === 0) return { ok: false, tags, error: "empty text" };
+  if (!isPureAscii(text)) return { ok: false, tags, error: "non-ASCII characters" };
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const m = /^([a-z]+): (.+)$/.exec(line);
+    if (m === null) return { ok: false, tags, error: `malformed tag line ${i}: ${line}` };
+    if (
+      line.includes("{") ||
+      line.includes('"level"') ||
+      line.includes("hookGate") ||
+      /\b(?:MUST|SHOULD)\b/.test(line)
+    ) {
+      return { ok: false, tags, error: `forbidden config token in tag line ${i}: ${line}` };
+    }
+    const tag = m[1] ?? "";
+    const body = m[2] ?? "";
+    if (tags.has(tag)) return { ok: false, tags, error: `duplicate tag '${tag}'` };
+    tags.set(tag, body);
+  }
+  return { ok: true, tags };
 }
 
 interface MockToolDef {
@@ -201,24 +258,24 @@ export async function verifyLivePiExtension(
   if (promptSectionsA.codemode_gate !== promptSectionsB.codemode_gate) {
     throw new Error("sections.codemode_gate is not static across turns");
   }
-  const secCheck = validateJsonlRfc2119(promptSectionsA.codemode_gate);
+  const secCheck = validateTagLines(promptSectionsA.codemode_gate);
   if (!secCheck.ok) {
-    throw new Error(`sections.codemode_gate invalid JSONL+RFC2119: ${secCheck.error}`);
+    throw new Error(`sections.codemode_gate invalid tag lines: ${secCheck.error}`);
   }
 
   const ptyTool = tools.get("cm_pty");
   if (ptyTool === undefined) {
     throw new Error("cm_pty tool was not registered");
   }
-  const descCheck = validateJsonlRfc2119(ptyTool.description);
+  const descCheck = validateTagLines(ptyTool.description);
   if (!descCheck.ok) {
-    throw new Error(`cm_pty description invalid JSONL+RFC2119: ${descCheck.error}`);
+    throw new Error(`cm_pty description invalid tag lines: ${descCheck.error}`);
   }
 
   const toolCallHandlers = handlers.get("tool_call") ?? [];
-  const callGate = async (toolName: string, input: Record<string, unknown>) => {
+  const callGate = async (toolName: string, input: Record<string, unknown>, toolCallId = "t1") => {
     for (const fn of toolCallHandlers) {
-      const r = await fn({ type: "tool_call", toolCallId: "t1", toolName, input }, mockCtx);
+      const r = await fn({ type: "tool_call", toolCallId, toolName, input }, mockCtx);
       if (r !== undefined) return r as { block?: boolean; reason?: string };
     }
     return {};
@@ -232,8 +289,66 @@ export async function verifyLivePiExtension(
     code: 'await tools.bash({ command: "sleep 3" });',
   });
   if (!sleepRes.block) throw new Error("live extension failed to block sleep in codemode");
+  const sleepCheck = validateControlJsonl(sleepRes.reason ?? "", "blocked");
+  if (!sleepCheck.ok || !sleepCheck.codes.includes("E101")) {
+    throw new Error(`sleep denial invalid control JSONL: ${sleepCheck.error ?? sleepRes.reason}`);
+  }
   const rwWrite = await callGate("write", { path: "test/cli.test.ts", content: "x" });
   if (rwWrite.block) throw new Error("live extension blocked write in default @RW mode");
+
+  const prevAvail = flags.get("cm-available-tools");
+  flags.set("cm-available-tools", "rg");
+  for (const fn of handlers.get("session_start") ?? []) {
+    await fn({ type: "session_start", reason: "startup" }, mockCtx);
+  }
+  const softW203 = await callGate("bash", { command: "grep -n x a.txt" });
+  flags.set("cm-available-tools", prevAvail);
+  for (const fn of handlers.get("session_start") ?? []) {
+    await fn({ type: "session_start", reason: "startup" }, mockCtx);
+  }
+  if (!softW203.block) throw new Error("live extension failed to block soft W203");
+  const w203Check = validateControlJsonl(softW203.reason ?? "", "blocked");
+  const w203Obj = JSON.parse((softW203.reason ?? "").split("\n")[0] ?? "{}") as Record<
+    string,
+    unknown
+  >;
+  if (!w203Check.ok || !w203Check.codes.includes("W203") || typeof w203Obj.exempt !== "string") {
+    throw new Error(`soft W203 denial invalid: ${softW203.reason}`);
+  }
+
+  const routePtyRes = await callGate("bash", { command: "python3" });
+  const routePtyCheck = validateControlJsonl(routePtyRes.reason ?? "", "blocked");
+  if (!routePtyRes.block || !routePtyCheck.ok || !routePtyCheck.codes.includes("ROUTE_PTY")) {
+    throw new Error(`ROUTE_PTY denial invalid: ${routePtyRes.reason}`);
+  }
+
+  const toolResultHandlers = handlers.get("tool_result") ?? [];
+  const callResult = async (toolCallId: string, text: string) => {
+    for (const fn of toolResultHandlers) {
+      const r = await fn(
+        {
+          type: "tool_result",
+          toolCallId,
+          toolName: "bash",
+          content: [{ type: "text", text }],
+        },
+        mockCtx,
+      );
+      if (r !== undefined) return r as { content?: Array<{ type: string; text?: string }> };
+    }
+    return undefined;
+  };
+  await callGate("bash", { command: "gdb -batch -ex q ./bin" }, "gb1");
+  const r1 = await callResult("gb1", "ok");
+  if (r1 !== undefined) throw new Error("1st gdb -batch should not emit ROUTE_BATCH hint");
+  await callGate("bash", { command: "gdb -batch -ex q ./bin" }, "gb2");
+  const r2 = await callResult("gb2", "ok");
+  const r2Text = r2?.content?.[0]?.text ?? "";
+  const hintLine = r2Text.split("\n").at(-1) ?? "";
+  const hintCheck = validateControlJsonl(hintLine, "hint");
+  if (!hintCheck.ok || !hintCheck.codes.includes("ROUTE_BATCH") || hintLine.includes('"blocked"')) {
+    throw new Error(`ROUTE_BATCH hint invalid: ${r2Text}`);
+  }
 
   const sockPath = path.join(os.tmpdir(), `cmp-live-${process.pid}.sock`);
   process.env.CM_PTY_SOCKET = sockPath;

@@ -30,21 +30,9 @@ export const CM_PTY_PROFILES = [
 export type CmPtyProfile = (typeof CM_PTY_PROFILES)[number];
 
 export const CM_PTY_DESCRIPTION = [
-  JSON.stringify({
-    id: "cm_pty.use",
-    level: "MUST",
-    rule: "Interactive only (no -batch/static); open/send/key block until prompt/settle and return r.output; MUST NOT call read when state=ready without expect.",
-  }),
-  JSON.stringify({
-    id: "cm_pty.sig",
-    level: "MUST",
-    rule: "open(argv,id?,profile?,cwd?,cols?,rows?,prompt?,withInit?,*step) | send(id,command,expect?,full?,*step) | key(id,keys,full?,*step) | read(id,expect?,full?,*step) | screen(id,pane?,lines?,full?,rawGrid?) | resize(id,cols,rows) | interrupt(id,timeoutMs?,idleMs?) | log(id,lines?,tail?) | repro(id) | status(id) | list() | close(id|all); *step=timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?",
-  }),
-  JSON.stringify({
-    id: "cm_pty.batch",
-    level: "SHOULD",
-    rule: "Run independent PTYs via Promise.all; batch cmds with '\\n' in one send (e.g. \"b main\\nrun\\nbt\"); close when done.",
-  }),
+  "use: interactive only (no -batch/static); open/send/key block until prompt/settle and return r.output; do not call read when state=ready without expect.",
+  "sig: open(argv,id?,profile?,cwd?,cols?,rows?,prompt?,withInit?,*step) | send(id,command,expect?,full?,*step) | key(id,keys,full?,*step) | read(id,expect?,full?,*step) | screen(id,pane?,lines?,full?,rawGrid?) | resize(id,cols,rows) | interrupt(id,timeoutMs?,idleMs?) | log(id,lines?,tail?) | repro(id) | status(id) | list() | close(id|all); *step=timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?",
+  "batch: run independent PTYs via Promise.all; batch cmds with '\\n' in one send (e.g. \"b main\\nrun\\nbt\"); close when done.",
 ].join("\n");
 
 export interface CmPtyInput {

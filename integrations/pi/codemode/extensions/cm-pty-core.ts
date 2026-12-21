@@ -15,7 +15,7 @@ import {
   validateCmPtyOutputSchema,
 } from "./cm-pty-spec.ts";
 import type { PtySocketClient } from "./pty-socket-client.ts";
-import { checkPtyShouldUseBash, formatRouteJsonl, type PtyStepCache } from "./tool-router.ts";
+import { checkPtyShouldUseBash, type PtyStepCache } from "./tool-router.ts";
 
 export {
   ALLOWED_PARAMS_BY_ACTION,
@@ -93,7 +93,7 @@ export function buildDaemonPayload(
       }
       const route = checkPtyShouldUseBash([...params.argv]);
       if (route !== null) {
-        return { ok: false, error: formatRouteJsonl(route), fix: route.fix };
+        return { ok: false, error: `${route.code}: ${route.reason}`, fix: route.fix };
       }
       if (params.cwd !== undefined && params.cwd.trim().length === 0) {
         return {

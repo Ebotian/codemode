@@ -10,8 +10,6 @@ export interface PiSelftestCase {
   readonly run: () => void;
 }
 
-const VALID_RFC2119 = new Set(["MUST", "MUST NOT", "SHOULD", "SHOULD NOT", "MAY"]);
-
 function assert(cond: boolean, msg: string): void {
   if (!cond) {
     throw new Error(msg);
@@ -28,7 +26,9 @@ function isPureAscii(text: string): boolean {
   return true;
 }
 
-function assertPureJsonlRfc2119(reason: string, label: string): Record<string, unknown>[] {
+const FORBIDDEN_KEYS = ["kind", "level", "rule", "span", "notes", "repro"] as const;
+
+function assertBlockedControlJsonl(reason: string, label: string): Record<string, unknown>[] {
   assert(reason.length > 0, `${label}: empty reason`);
   assert(isPureAscii(reason), `${label}: reason is not pure ASCII`);
   const lines = reason.split("\n");
@@ -42,15 +42,15 @@ function assertPureJsonlRfc2119(reason: string, label: string): Record<string, u
       `${label}: JSONL line ${i} is not an object`,
     );
     const obj = parsed as Record<string, unknown>;
-    if (obj.kind === "diagnostic") {
-      assert(typeof obj.code === "string", `${label}: missing code`);
-      assert(
-        typeof obj.level === "string" && VALID_RFC2119.has(obj.level),
-        `${label}: invalid RFC 2119 level '${String(obj.level)}'`,
-      );
-      assert(typeof obj.rule === "string" && obj.rule.length > 0, `${label}: missing rule`);
+    assert(obj.blocked === true, `${label}: expected blocked=true`);
+    for (const bad of FORBIDDEN_KEYS) {
+      assert(!(bad in obj), `${label}: forbidden key '${bad}' in ${line}`);
+    }
+    if (obj.truncated === true) {
+      assert(typeof obj.omitted === "number", `${label}: truncated missing omitted`);
     } else {
-      assert(obj.kind === "truncated", `${label}: unexpected JSONL kind '${String(obj.kind)}'`);
+      assert(typeof obj.code === "string", `${label}: missing code`);
+      assert(typeof obj.reason === "string" && obj.reason.length > 0, `${label}: missing reason`);
     }
     rows.push(obj);
   }
@@ -106,8 +106,8 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       );
       assert(sleepDeny.decision === "deny", "static sleep in codemode must deny");
       if (sleepDeny.decision === "deny") {
-        const rows = assertPureJsonlRfc2119(sleepDeny.reason, "L1-sleep");
-        assert(rows[0]?.code === "E101" && rows[0]?.level === "MUST", "expected MUST E101");
+        const rows = assertBlockedControlJsonl(sleepDeny.reason, "L1-sleep");
+        assert(rows[0]?.code === "E101" && rows[0]?.blocked === true, "expected blocked E101");
       }
 
       const pipeDeny = evaluatePiHookInput(
@@ -119,7 +119,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       );
       assert(pipeDeny.decision === "deny", "static E106 in codemode must deny");
       if (pipeDeny.decision === "deny") {
-        const rows = assertPureJsonlRfc2119(pipeDeny.reason, "L1-pipefail");
+        const rows = assertBlockedControlJsonl(pipeDeny.reason, "L1-pipefail");
         assert(rows[0]?.code === "E106", "expected E106");
       }
 
@@ -133,7 +133,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       );
       assert(forbidShell.decision === "deny", "forbidShell must deny E105");
       if (forbidShell.decision === "deny") {
-        const rows = assertPureJsonlRfc2119(forbidShell.reason, "L1-E105");
+        const rows = assertBlockedControlJsonl(forbidShell.reason, "L1-E105");
         assert(rows[0]?.code === "E105", "expected E105");
       }
 
@@ -156,8 +156,8 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       );
       assert(roWrite.decision === "deny", "CLI --cm-ro must block static tools.write in Layer 1");
       if (roWrite.decision === "deny") {
-        const rows = assertPureJsonlRfc2119(roWrite.reason, "L1-E302");
-        assert(rows[0]?.code === "E302" && rows[0]?.level === "MUST", "expected MUST E302");
+        const rows = assertBlockedControlJsonl(roWrite.reason, "L1-E302");
+        assert(rows[0]?.code === "E302" && rows[0]?.blocked === true, "expected blocked E302");
       }
     },
   },
@@ -205,7 +205,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
         );
         assert(approveDeny.decision === "deny", "E303 approve must be denied");
         if (approveDeny.decision === "deny") {
-          const rows = assertPureJsonlRfc2119(approveDeny.reason, "L2-E303");
+          const rows = assertBlockedControlJsonl(approveDeny.reason, "L2-E303");
           assert(rows[0]?.code === "E303", "expected E303");
         }
 
@@ -275,7 +275,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
         );
         assert(lockDeny.decision === "deny", "readonlyExec must block *.lock");
         if (lockDeny.decision === "deny") {
-          const rows = assertPureJsonlRfc2119(lockDeny.reason, "L2-ro-exec");
+          const rows = assertBlockedControlJsonl(lockDeny.reason, "L2-ro-exec");
           assert(rows[0]?.code === "E302", "expected E302 from readonlyExec");
         }
         const tsAllow = evaluatePiHookInput(
@@ -299,10 +299,10 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
         );
         assert(tpSoft.decision === "deny", "W204 soft-gate must deny grep on dir/src");
         if (tpSoft.decision === "deny") {
-          const rows = assertPureJsonlRfc2119(tpSoft.reason, "L2-W203-soft");
+          const rows = assertBlockedControlJsonl(tpSoft.reason, "L2-W203-soft");
           assert(
-            rows[0]?.level === "SHOULD" && typeof rows[0]?.exempt === "string",
-            "soft tool priority must emit SHOULD + exempt",
+            rows[0]?.blocked === true && typeof rows[0]?.exempt === "string",
+            "soft tool priority must emit blocked=true + exempt",
           );
         }
 
@@ -323,7 +323,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
         );
         assert(manyDeny.decision === "deny", "many sleeps must deny");
         if (manyDeny.decision === "deny") {
-          assertPureJsonlRfc2119(manyDeny.reason, "L2-many-jsonl");
+          assertBlockedControlJsonl(manyDeny.reason, "L2-many-jsonl");
         }
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -416,7 +416,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       const reason105 = byId.get(105)?.reason;
       assert(typeof reason105 === "string", "id 105 missing reason");
       if (typeof reason105 === "string") {
-        assertPureJsonlRfc2119(reason105, "serve-105");
+        assertBlockedControlJsonl(reason105, "serve-105");
       }
     },
   },
@@ -433,7 +433,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       );
       assert(denyRg.decision === "deny", "expected W203 when rg is available");
       if (denyRg.decision === "deny") {
-        const rows = assertPureJsonlRfc2119(denyRg.reason, "avail-rg");
+        const rows = assertBlockedControlJsonl(denyRg.reason, "avail-rg");
         assert(rows[0]?.code === "W203", "expected W203");
         assert(String(rows[0]?.fix ?? "").includes("rg"), "fix should mention rg");
       }
@@ -471,7 +471,7 @@ export const PI_SELFTEST_CASES: readonly PiSelftestCase[] = [
       );
       assert(denyAst.decision === "deny", "expected W204 when ast-grep is available");
       if (denyAst.decision === "deny") {
-        const rows = assertPureJsonlRfc2119(denyAst.reason, "avail-ast");
+        const rows = assertBlockedControlJsonl(denyAst.reason, "avail-ast");
         assert(rows[0]?.code === "W204", "expected W204");
         assert(String(rows[0]?.fix ?? "").includes("ast-grep"), "fix should mention ast-grep");
       }

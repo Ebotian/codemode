@@ -1,6 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { CmPiClient, type PiHookPolicy, resolveBinary } from "./cm-client.ts";
-import { buildGateSectionJsonl } from "./cm-gate-prompt.ts";
+import { buildGateSection } from "./cm-gate-prompt.ts";
 import { registerCmPtyTool } from "./cm-tools.ts";
 import { PtySocketClient } from "./pty-socket-client.ts";
 import {
@@ -184,7 +184,7 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
   });
 
   pi.on("before_agent_start", (event) => {
-    event.systemPromptOptions.sections.codemode_gate = buildGateSectionJsonl({
+    event.systemPromptOptions.sections.codemode_gate = buildGateSection({
       hasPty: ptyPath !== null,
       hasRo: hasRoConstraint(),
       toolGate: policy.toolGate,
@@ -230,9 +230,8 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
               : "";
         if (/\btools\.(?:write|edit)\s*\(/.test(rawCode)) {
           reason = `${reason}\n${JSON.stringify({
-            kind: "note",
-            level: "MUST",
-            rule: "Script was blocked BEFORE execution; prior tools.write/edit calls inside this script did NOT run.",
+            blocked: true,
+            note: "script aborted before execution; prior tools.write/edit did not run",
           })}`;
         }
       }

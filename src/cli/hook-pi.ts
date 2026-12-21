@@ -17,7 +17,7 @@ import {
 } from "../core/tool-probe.ts";
 import {
   buildHookCommandConfig,
-  formatDiagnosticsJsonlRfc2119,
+  formatBlockedJsonl,
   pickExistingDir,
   readStdinUtf8,
   readStringField,
@@ -306,7 +306,7 @@ function evaluateParsedPiPayload(
     }
     return withId(reqId, {
       decision: "deny",
-      reason: formatDiagnosticsJsonlRfc2119(verdict.diagnostics, "path", config),
+      reason: formatBlockedJsonl(verdict.diagnostics, "path", config),
     });
   }
 
@@ -332,7 +332,7 @@ function evaluateParsedPiPayload(
     }
     return withId(reqId, {
       decision: "deny",
-      reason: formatDiagnosticsJsonlRfc2119(verdict.diagnostics, "command", hookConfig),
+      reason: formatBlockedJsonl(verdict.diagnostics, "command", hookConfig),
     });
   }
 
@@ -358,7 +358,7 @@ function evaluateParsedPiPayload(
   }
   return withId(reqId, {
     decision: "deny",
-    reason: formatDiagnosticsJsonlRfc2119(verdict.diagnostics, "codemode", hookConfig),
+    reason: formatBlockedJsonl(verdict.diagnostics, "codemode", hookConfig),
   });
 }
 

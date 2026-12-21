@@ -8,8 +8,6 @@ import { type Diagnostic, sanitizeSingleLine } from "../core/diagnostic.ts";
 export const MAX_DENIAL_REASON_LEN = 2400;
 export const TOOL_PRIORITY_CODES: readonly ("W203" | "W204")[] = ["W203", "W204"];
 
-export type Rfc2119Level = "MUST" | "MUST NOT" | "SHOULD" | "SHOULD NOT" | "MAY";
-
 export function toPureAscii(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i++) {
@@ -156,32 +154,18 @@ export function readStdinUtf8():
   }
 }
 
-function resolveRfc2119Level(d: Diagnostic, config: CmConfig): Rfc2119Level {
-  if ((d.code === "W203" || d.code === "W204") && config.toolPriority.hookGate === "soft") {
-    return "SHOULD";
-  }
-  return "MUST";
-}
-
-function buildRuleText(
-  d: Diagnostic,
-  level: Rfc2119Level,
-  kind: "command" | "path" | "codemode",
-): string {
+function buildReasonText(d: Diagnostic): string {
   const msg = sanitizeSingleLine(toPureAscii(d.message), 200);
   if (d.code === "E101") {
-    return `MUST NOT sleep-poll (${msg}); await readiness condition or use cm_pty for interactive tools.`;
+    return `sleep-poll forbidden (${msg}); await readiness or use cm_pty`;
   }
   if (d.code === "E301" || d.code === "E302" || d.code === "E303") {
-    return `MUST NOT mutate protected @RO path or run approve (${msg}).`;
+    return `protected @RO path or approve forbidden (${msg})`;
   }
-  if ((d.code === "W203" || d.code === "W204") && kind !== "path") {
-    return `${level} ${msg}.`;
-  }
-  return `${level} resolve ${d.code}: ${msg}.`;
+  return msg;
 }
 
-export function formatDiagnosticsJsonlRfc2119(
+export function formatBlockedJsonl(
   diagnostics: readonly Diagnostic[],
   kind: "command" | "path" | "codemode",
   config: CmConfig,
@@ -191,15 +175,13 @@ export function formatDiagnosticsJsonlRfc2119(
   const lines: string[] = [];
 
   for (const d of selected) {
-    const level = resolveRfc2119Level(d, config);
     const isToolPrio = d.code === "W203" || d.code === "W204";
     const canExempt = kind !== "path" && isToolPrio && config.toolPriority.hookGate !== "strict";
     const entry: Record<string, unknown> = {
-      kind: "diagnostic",
+      blocked: true,
       code: d.code,
-      level,
       ...(d.span.startLine > 1 ? { line: d.span.startLine } : {}),
-      rule: buildRuleText(d, level, kind),
+      reason: buildReasonText(d),
       ...(d.snippet !== undefined && d.snippet.length > 0
         ? { snippet: sanitizeSingleLine(toPureAscii(d.snippet), 80) }
         : {}),
@@ -221,14 +203,14 @@ export function formatDiagnosticsJsonlRfc2119(
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
     const omitted = lines.length - kept.length;
-    const truncLine = JSON.stringify({ kind: "truncated", omitted });
+    const truncLine = JSON.stringify({ blocked: true, truncated: true, omitted });
     const addedLen = (kept.length > 0 ? 1 : 0) + line.length;
     if (used + addedLen + 1 + truncLine.length > MAX_DENIAL_REASON_LEN && kept.length > 0) {
       kept.push(truncLine);
       return kept.join("\n");
     }
     if (used + addedLen > MAX_DENIAL_REASON_LEN && kept.length === 0) {
-      kept.push(JSON.stringify({ kind: "truncated", omitted: lines.length }));
+      kept.push(JSON.stringify({ blocked: true, truncated: true, omitted: lines.length }));
       return kept.join("\n");
     }
     kept.push(line);

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  buildDaemonPayload,
   CM_PTY_OUTPUT_VALIDATORS,
   executeCmPtyCore,
   validateCmPtyInputSchema,
@@ -9,6 +10,7 @@ import {
 } from "../integrations/pi/codemode/extensions/cm-pty-core.ts";
 import { PtySocketClient } from "../integrations/pi/codemode/extensions/pty-socket-client.ts";
 import {
+  buildShortCircuitReadStructured,
   checkBashShouldUsePty,
   checkPtyShouldUseBash,
   PtyStepCache,
@@ -18,6 +20,7 @@ import {
 import { verifyGateDeclarationsLive } from "./verify-declarations-gate.ts";
 import { assert, ROOT_DIR, verifyCmPtyInputBijection } from "./verify-declarations-schema.ts";
 import { verifyW203AndW204FixesLive } from "./verify-declarations-w203.ts";
+import { validateControlJsonl } from "./verify-pi-live.ts";
 
 async function verifyLiveDaemonOutputBijectionAndRoutes(): Promise<{
   readonly observedOutputFields: number;
@@ -275,8 +278,31 @@ async function verifyLiveDaemonOutputBijectionAndRoutes(): Promise<{
       },
     };
 
+    const scRead = buildShortCircuitReadStructured("py1", {
+      action: "send",
+      state: "ready",
+      output: "ok",
+    });
+    assert(
+      !("timedOut" in scRead),
+      `short-circuit read must omit timedOut: ${JSON.stringify(scRead)}`,
+    );
+    const routeBashPayload = buildDaemonPayload(
+      { action: "open", argv: ["file", binFile] },
+      workDir,
+    );
+    assert(
+      !routeBashPayload.ok &&
+        routeBashPayload.error.startsWith("ROUTE_BASH: ") &&
+        !routeBashPayload.error.includes('{"blocked"'),
+      `cm_pty open file must reject cleanly with ROUTE_BASH prefix: ${JSON.stringify(routeBashPayload)}`,
+    );
+
     let executedRoutes = 0;
     for (const d of routeDecisions) {
+      const mode = d.code === "ROUTE_BATCH" ? "hint" : "blocked";
+      const rc = validateControlJsonl(JSON.stringify(d), mode);
+      assert(rc.ok, `Route ${d.code} failed control JSONL check: ${rc.error ?? "unknown"}`);
       const boundFix = d.fix.replaceAll("<target>", binFile).replaceAll("<script>", pyFile);
       const runner = new AsyncFunction("tools", boundFix);
       const output = await runner(liveTools);

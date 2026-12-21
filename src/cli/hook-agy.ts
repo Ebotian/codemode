@@ -39,24 +39,22 @@ function formatDenialReason(
   const codes = new Set(selected.map((d) => d.code));
   if (kind === "command" && codes.has("E101")) {
     parts.push(
-      "AGY hint[E101]: do not sleep-poll in shell; wait for reactive task completion notification, use the schedule tool, or run an explicit readiness check.",
+      "BLOCKED[E101]: do not sleep-poll in shell; wait for reactive task completion notification, use the schedule tool, or run an explicit readiness check.",
     );
   }
   if (kind === "command" && (codes.has("W203") || codes.has("W204"))) {
     const triggered = TOOL_PRIORITY_CODES.filter((c) => codes.has(c)).join(",");
     if (config.toolPriority.hookGate === "strict") {
-      parts.push(
-        "AGY hint[W203/W204]: human policy enforces optimal tool priority (hookGate=strict); apply fix[...] above.",
-      );
+      parts.push("BLOCKED[W203/W204]: apply fix[...] above (self-exemption disabled).");
     } else {
       parts.push(
-        `AGY hint[W203/W204]: apply fix[...] when suitable, or self-exempt with reason by appending '# cm-allow[${triggered}]: <reason>' (use 'rg -F' for literal/comment search).`,
+        `BLOCKED[W203/W204]: apply fix[...] when suitable, or self-exempt with reason by appending '# cm-allow[${triggered}]: <reason>' (use 'rg -F' for literal/comment search).`,
       );
     }
   }
   if (kind === "path" || codes.has("E301") || codes.has("E302") || codes.has("E303")) {
     parts.push(
-      "AGY hint[E3xx]: gatekeeper/sidecar configs (.tddmc, cm.config.json, approve) and shell writes to @RO are forbidden.",
+      "BLOCKED[E3xx]: gatekeeper/sidecar configs (.tddmc, cm.config.json, approve) and shell writes to @RO are forbidden.",
     );
   }
 

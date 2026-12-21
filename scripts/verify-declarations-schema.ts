@@ -15,7 +15,7 @@ import {
   validateCmPtyInputSchema,
   validateCmPtyOutputSchema,
 } from "../integrations/pi/codemode/extensions/cm-pty-core.ts";
-import { validateJsonlRfc2119 } from "./verify-pi-live.ts";
+import { validateTagLines } from "./verify-pi-live.ts";
 
 export const ROOT_DIR = path.resolve(import.meta.dir, "..");
 
@@ -122,22 +122,19 @@ function parseTypeboxSchemaAst(): {
 function parseCmPtyDescriptionVerbatim(): {
   readonly actions: ReadonlyMap<string, ParsedActionSig>;
 } {
-  const descCheck = validateJsonlRfc2119(CM_PTY_DESCRIPTION);
-  assert(descCheck.ok, `invalid CM_PTY_DESCRIPTION JSONL+RFC2119: ${descCheck.error ?? "unknown"}`);
-  const rows = CM_PTY_DESCRIPTION.split("\n").map(
-    (line) => JSON.parse(line) as Record<string, unknown>,
-  );
-  const sigRow = rows.find((r) => r.id === "cm_pty.sig");
-  if (sigRow === undefined || typeof sigRow.rule !== "string") {
-    throw new Error("Missing cm_pty.sig JSONL row with rule");
-  }
+  const descCheck = validateTagLines(CM_PTY_DESCRIPTION);
+  assert(descCheck.ok, `invalid CM_PTY_DESCRIPTION tag lines: ${descCheck.error ?? "unknown"}`);
   assert(
-    sigRow.profiles === undefined && sigRow.actions === undefined,
-    `cm_pty.sig must not carry duplicate profiles/actions fields: ${JSON.stringify(sigRow)}`,
+    JSON.stringify([...descCheck.tags.keys()].sort()) === JSON.stringify(["batch", "sig", "use"]),
+    `unexpected CM_PTY_DESCRIPTION tags: ${JSON.stringify([...descCheck.tags.keys()])}`,
   );
+  const sigText = descCheck.tags.get("sig");
+  if (sigText === undefined) {
+    throw new Error("Missing sig tag in CM_PTY_DESCRIPTION");
+  }
 
   const actions = new Map<string, ParsedActionSig>();
-  const ruleParts = sigRow.rule.split(";").map((s) => s.trim());
+  const ruleParts = sigText.split(";").map((s) => s.trim());
   const mainSig = ruleParts[0] ?? "";
   const macros = new Map<string, readonly string[]>();
   const usedMacros = new Set<string>();

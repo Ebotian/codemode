@@ -1,12 +1,18 @@
 import path from "node:path";
 
-export interface RouteDecision {
-  kind: "route";
-  level: "MUST" | "SHOULD";
-  code: "ROUTE_PTY" | "ROUTE_BASH" | "ROUTE_BATCH";
-  rule: string;
-  fix: string;
-}
+export type RouteDecision =
+  | {
+      readonly blocked: true;
+      readonly code: "ROUTE_PTY" | "ROUTE_BASH";
+      readonly reason: string;
+      readonly fix: string;
+    }
+  | {
+      readonly hint: true;
+      readonly code: "ROUTE_BATCH";
+      readonly reason: string;
+      readonly fix: string;
+    };
 
 export function formatRouteJsonl(decision: RouteDecision): string {
   return JSON.stringify(decision);
@@ -168,10 +174,10 @@ export function checkBashShouldUsePty(command: string): RouteDecision | null {
     !/\bpytest\b/.test(trimmed)
   ) {
     return {
-      kind: "route",
-      level: "MUST",
+      blocked: true,
       code: "ROUTE_PTY",
-      rule: "MUST use tools.cm_pty instead of ad-hoc pty/pexpect scripts in bash for interactive sessions.",
+      reason:
+        "use tools.cm_pty instead of ad-hoc pty/pexpect scripts in bash for interactive sessions",
       fix: "const r = await tools.cm_pty({ action: 'open', id: 'sess', profile: 'raw', argv: ['sh'] }); return r.output;",
     };
   }
@@ -189,20 +195,18 @@ export function checkBashShouldUsePty(command: string): RouteDecision | null {
 
     if (INTERACTIVE_TUIS.has(lower)) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_PTY",
-        rule: `MUST open 2D TUI '${cmd}' in tools.cm_pty instead of bash.`,
+        reason: `open 2D TUI '${cmd}' in tools.cm_pty instead of bash`,
         fix: `const r = await tools.cm_pty({ action: 'open', id: 'tui', profile: 'tui', argv: ['${cmd}'] }); return r.output;`,
       };
     }
 
     if (lower === "top" && !tokens.includes("-b") && !tokens.includes("-l")) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_PTY",
-        rule: "MUST open interactive 'top' in tools.cm_pty (or pass -b batch flag in bash).",
+        reason: "open interactive 'top' in tools.cm_pty (or pass -b batch flag in bash)",
         fix: "const r = await tools.cm_pty({ action: 'open', id: 'top', profile: 'tui', argv: ['top'] }); return r.output;",
       };
     }
@@ -217,10 +221,9 @@ export function checkBashShouldUsePty(command: string): RouteDecision | null {
       !tokens.includes("-h")
     ) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_PTY",
-        rule: `MUST NOT launch interactive '${cmd}' inside bash; use tools.cm_pty for persistent debugger state.`,
+        reason: `do not launch interactive '${cmd}' inside bash; use tools.cm_pty for persistent debugger state`,
         fix: `const r = await tools.cm_pty({ action: 'open', id: 'dbg', profile: 'gdb', argv: ['${cmd}', '<target>'] }); return r.output;`,
       };
     }
@@ -231,10 +234,9 @@ export function checkBashShouldUsePty(command: string): RouteDecision | null {
       (tokens.length === 1 || tokens.includes("-i"))
     ) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_PTY",
-        rule: "MUST open interactive Python REPL in tools.cm_pty instead of hanging bash.",
+        reason: "open interactive Python REPL in tools.cm_pty instead of hanging bash",
         fix: "const r = await tools.cm_pty({ action: 'open', id: 'py', profile: 'python', argv: ['python3'] }); return r.output;",
       };
     }
@@ -245,10 +247,9 @@ export function checkBashShouldUsePty(command: string): RouteDecision | null {
       !hasFeed
     ) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_PTY",
-        rule: "MUST open interactive pdb in tools.cm_pty instead of bash.",
+        reason: "open interactive pdb in tools.cm_pty instead of bash",
         fix: "const r = await tools.cm_pty({ action: 'open', id: 'pdb', profile: 'python', prompt: '\\\\(Pdb\\\\)\\\\s*$', argv: ['python3', '-m', 'pdb', '<script>'] }); return r.output;",
       };
     }
@@ -266,30 +267,27 @@ export function checkPtyShouldUseBash(rawArgv: string[]): RouteDecision | null {
 
   if (ONESHOT_STATIC_TOOLS.has(lower)) {
     return {
-      kind: "route",
-      level: "MUST",
+      blocked: true,
       code: "ROUTE_BASH",
-      rule: `MUST NOT open cm_pty for one-shot static command '${cmd}'; run it via tools.bash.`,
+      reason: `do not open cm_pty for one-shot static command '${cmd}'; run it via tools.bash`,
       fix: `const r = await tools.bash({ command: ${JSON.stringify(formatShellCommand(argv))} }); return r.output;`,
     };
   }
 
   if (INTERACTIVE_DEBUGGERS.has(lower) && hasBatchGdbFlags(argv)) {
     return {
-      kind: "route",
-      level: "MUST",
+      blocked: true,
       code: "ROUTE_BASH",
-      rule: `MUST run non-interactive '${cmd} -batch' via tools.bash, or drop -batch to keep a persistent cm_pty debugger.`,
+      reason: `run non-interactive '${cmd} -batch' via tools.bash, or drop -batch to keep a persistent cm_pty debugger`,
       fix: `const r = await tools.bash({ command: ${JSON.stringify(formatShellCommand(argv))} }); return r.output;`,
     };
   }
 
   if ((lower === "r2" || lower === "radare2") && argv.includes("-c") && argv.includes("-q")) {
     return {
-      kind: "route",
-      level: "MUST",
+      blocked: true,
       code: "ROUTE_BASH",
-      rule: "MUST run non-interactive one-shot radare2 (-q -c) via tools.bash instead of cm_pty.",
+      reason: "run non-interactive one-shot radare2 (-q -c) via tools.bash instead of cm_pty",
       fix: `const r = await tools.bash({ command: ${JSON.stringify(formatShellCommand(argv))} }); return r.output;`,
     };
   }
@@ -305,10 +303,9 @@ export function checkPtyShouldUseBash(rawArgv: string[]): RouteDecision | null {
     });
     if (!hasInteractiveFlag && !isPdbModule && (hasEvalFlag || hasScriptPositional)) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_BASH",
-        rule: `MUST run file-backed or -c/-e ${cmd} script via tools.bash; reserve cm_pty python profile for bare interactive REPL or pdb.`,
+        reason: `run file-backed or -c/-e ${cmd} script via tools.bash; reserve cm_pty python profile for bare interactive REPL or pdb`,
         fix: `const r = await tools.bash({ command: ${JSON.stringify(formatShellCommand(argv))} }); return r.output;`,
       };
     }
@@ -318,10 +315,9 @@ export function checkPtyShouldUseBash(rawArgv: string[]): RouteDecision | null {
     const positionals = argv.slice(1).filter((t) => !t.startsWith("-"));
     if (positionals.length >= 2) {
       return {
-        kind: "route",
-        level: "MUST",
+        blocked: true,
         code: "ROUTE_BASH",
-        rule: "MUST run one-shot sqlite3 SQL query via tools.bash instead of cm_pty.",
+        reason: "run one-shot sqlite3 SQL query via tools.bash instead of cm_pty",
         fix: `const r = await tools.bash({ command: ${JSON.stringify(formatShellCommand(argv))} }); return r.output;`,
       };
     }
@@ -388,10 +384,9 @@ export class SessionToolRouter {
       this.gdbBatchCount === 2 || (this.gdbBatchCount > 2 && (this.gdbBatchCount - 2) % 4 === 0);
     if (shouldEmit && !this.ptyOpened) {
       return {
-        kind: "route",
-        level: "SHOULD",
+        hint: true,
         code: "ROUTE_BATCH",
-        rule: `Repeated batch gdb invocations (${this.gdbBatchCount}) without a persistent session; SHOULD use cm_pty (profile 'gdb') so state persists across turns without respawning gdb.`,
+        reason: `repeated batch gdb invocations (${this.gdbBatchCount}) without a persistent session; prefer cm_pty (profile 'gdb') so state persists across turns`,
         fix: "await tools.cm_pty({ action: 'open', id: 'gdb', profile: 'gdb', argv: ['gdb', '<target>'] }); const r = await tools.cm_pty({ action: 'send', id: 'gdb', command: 'info functions' }); return r.output;",
       };
     }
@@ -419,7 +414,6 @@ export function buildShortCircuitReadStructured(
     ...(hit.seq !== undefined ? { seq: hit.seq } : {}),
     state: hit.state,
     elapsedMs: 0,
-    timedOut: false,
     output: hit.output,
     fix: "Prior open/send/key already settled and returned this output in r.output; omit redundant read().",
   };
