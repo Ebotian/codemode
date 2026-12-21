@@ -1,0 +1,14 @@
+{
+  "name": "pi-codemode-gate",
+  "version": "0.2.1",
+  "private": true,
+  "type": "module",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./extensions/codemode-gate.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  }
+}

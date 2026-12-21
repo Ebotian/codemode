@@ -160,12 +160,24 @@ const REGISTRY_ITEMS = {
     code: "W203",
     group: "toolchain",
     defaultSeverity: "warn",
-    suppressible: false,
-    summary: "Prefer modern CLI tool (rg/fd/sd) over legacy grep/find/sed",
+    suppressible: true,
+    summary: "Prefer available modern CLI tool (rg/fd/sd) over legacy grep/find/sed",
     rationale:
-      "rg, fd, and sd respect ignore rules, avoid quoting pitfalls, and reduce noisy output.",
+      "When installed on the host, rg, fd, and sd respect ignore rules, avoid quoting pitfalls, and reduce noisy output; legacy tools remain allowed as silent fallbacks when absent.",
     badExample: "grep -rn 'foo' src/",
     goodExample: "rg -n 'foo' src/",
+  },
+  W204: {
+    code: "W204",
+    group: "toolchain",
+    defaultSeverity: "warn",
+    suppressible: true,
+    summary:
+      "Prefer available syntax/schema-aware tool (ast-grep/jq/yq/duckdb/mlr) for AST or structured files",
+    rationale:
+      "Files with AST-parseable or structured data extensions benefit from syntax- and schema-aware tools when installed; text tools remain allowed as silent fallbacks.",
+    badExample: "rg -n 'evaluateCommand' src/core/engine.ts",
+    goodExample: "ast-grep run -p 'evaluateCommand' src/core/engine.ts",
   },
   E301: {
     code: "E301",

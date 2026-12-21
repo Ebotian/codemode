@@ -7,7 +7,24 @@ import {
   isDiagnosticCode,
   isDiagnosticGroup,
 } from "./codes.ts";
+import {
+  type CustomToolIntent,
+  type CustomToolRule,
+  DEFAULT_TOOL_PRIORITY_CONFIG,
+  type ToolPriorityConfig,
+  type ToolPriorityHookGate,
+  type ToolPriorityMode,
+  validateToolPrioritySection,
+} from "./config-tool-priority.ts";
 import type { ResolvedSeverity } from "./diagnostic.ts";
+
+export type {
+  CustomToolIntent,
+  CustomToolRule,
+  ToolPriorityConfig,
+  ToolPriorityHookGate,
+  ToolPriorityMode,
+};
 
 export type DiagnosticSelector = DiagnosticCode | DiagnosticGroup;
 export type PythonToolchainMode = "auto" | "uv" | "off";
@@ -43,6 +60,7 @@ export interface CmConfig {
   readonly codemode: CodemodeConfig;
   readonly tddmathcheck: TddMathcheckMode;
   readonly maxFileLines: number;
+  readonly toolPriority: ToolPriorityConfig;
 }
 
 export const DEFAULT_CONFIG: CmConfig = {
@@ -65,6 +83,7 @@ export const DEFAULT_CONFIG: CmConfig = {
   },
   tddmathcheck: "auto",
   maxFileLines: 500,
+  toolPriority: DEFAULT_TOOL_PRIORITY_CONFIG,
 };
 
 export type LoadConfigResult =
@@ -241,6 +260,9 @@ export function parseConfigObject(
     maxFileLines = raw.maxFileLines;
   }
 
+  const toolPriority = validateToolPrioritySection(raw.toolPriority);
+  if (!toolPriority.ok) return toolPriority;
+
   return {
     ok: true,
     config: {
@@ -251,6 +273,7 @@ export function parseConfigObject(
       codemode,
       tddmathcheck: tmc.value,
       maxFileLines,
+      toolPriority: toolPriority.value,
     },
   };
 }
@@ -272,7 +295,14 @@ export function findConfigFile(startDir: string): string | null {
 
 export function loadConfig(startDir: string): LoadConfigResult {
   const absStart = path.resolve(startDir);
-  const configPath = findConfigFile(absStart);
+  const envConfigRaw = process.env.CM_CONFIG?.trim();
+  const discoveredPath = findConfigFile(absStart);
+  const configPath =
+    discoveredPath !== null
+      ? discoveredPath
+      : envConfigRaw !== undefined && envConfigRaw.length > 0
+        ? path.resolve(absStart, envConfigRaw)
+        : null;
   if (configPath === null) {
     return {
       ok: true,

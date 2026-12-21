@@ -2,6 +2,11 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { TddMathcheckMode } from "./config.ts";
 
+export type ReadonlyCheckFn = (
+  absTarget: string,
+  relToRoot: string | null,
+) => { readonly blocked: boolean; readonly reason?: string } | null;
+
 export interface BoundaryContext {
   readonly rootDir: string;
   readonly configGlobs: readonly string[];
@@ -9,6 +14,8 @@ export interface BoundaryContext {
   readonly tddMathcheckReadonlyFiles: ReadonlySet<string>;
   readonly tddMathcheckDirPrefixes: readonly string[];
   readonly tddMathcheckContractGlobs: readonly string[];
+  readonly permissiveRw?: boolean;
+  readonly readonlyCheck?: ReadonlyCheckFn;
 }
 
 export type BoundaryTier = "gatekeeper" | "ledger" | "contract";
@@ -250,6 +257,10 @@ function isTddLedgerPath(relToTdd: string, dirPrefixes: readonly string[]): bool
   return false;
 }
 
+function hasPathSegment(posixPath: string, segment: string): boolean {
+  return posixPath.split("/").includes(segment);
+}
+
 export function checkWriteBoundary(
   targetPath: string,
   cwd: string,
@@ -259,36 +270,46 @@ export function checkWriteBoundary(
   const relToRoot = relativePosix(boundary.rootDir, absTarget);
   const baseCheckPath = relToRoot ?? toPosix(absTarget);
 
-  for (const pat of BUILTIN_E301_PATTERNS) {
-    if (relToRoot !== null && matchGlob(relToRoot, pat)) {
-      return {
-        code: "E301",
-        tier: "gatekeeper",
-        normalizedPath: relToRoot,
-        reason: `protected gatekeeper/hook configuration '${pat}'`,
-      };
-    }
-    const baseName = path.basename(absTarget);
-    if (baseName === "cm.config.json") {
-      return {
-        code: "E301",
-        tier: "gatekeeper",
-        normalizedPath: baseCheckPath,
-        reason: "protected gatekeeper configuration 'cm.config.json'",
-      };
+  if (boundary.permissiveRw !== true) {
+    for (const pat of BUILTIN_E301_PATTERNS) {
+      if (relToRoot !== null && matchGlob(relToRoot, pat)) {
+        return {
+          code: "E301",
+          tier: "gatekeeper",
+          normalizedPath: relToRoot,
+          reason: `protected gatekeeper/hook configuration '${pat}'`,
+        };
+      }
+      const baseName = path.basename(absTarget);
+      if (baseName === "cm.config.json") {
+        return {
+          code: "E301",
+          tier: "gatekeeper",
+          normalizedPath: baseCheckPath,
+          reason: "protected gatekeeper configuration 'cm.config.json'",
+        };
+      }
     }
   }
 
-  if (relToRoot !== null) {
-    for (const pat of boundary.configGlobs) {
-      if (matchGlob(relToRoot, pat)) {
+  const posixAbs = toPosix(absTarget);
+  for (const pat of boundary.configGlobs) {
+    if (pat.startsWith("/")) {
+      if (matchGlob(posixAbs, pat)) {
         return {
           code: "E302",
           tier: "contract",
-          normalizedPath: relToRoot,
+          normalizedPath: posixAbs,
           reason: `matched configured readonly pattern '${pat}'`,
         };
       }
+    } else if (relToRoot !== null && matchGlob(relToRoot, pat)) {
+      return {
+        code: "E302",
+        tier: "contract",
+        normalizedPath: relToRoot,
+        reason: `matched configured readonly pattern '${pat}'`,
+      };
     }
   }
 
@@ -324,5 +345,49 @@ export function checkWriteBoundary(
     }
   }
 
+  if (boundary.permissiveRw !== true && hasPathSegment(baseCheckPath, ".tddmc")) {
+    return {
+      code: "E302",
+      tier: "ledger",
+      normalizedPath: baseCheckPath,
+      reason: "protected tddmathcheck ledger path '.tddmc/**'",
+    };
+  }
+
+  if (boundary.readonlyCheck !== undefined) {
+    const res = boundary.readonlyCheck(absTarget, relToRoot);
+    if (res?.blocked) {
+      return {
+        code: "E302",
+        tier: "ledger",
+        normalizedPath: baseCheckPath,
+        reason: res.reason ?? "blocked by executable readonly verifier",
+      };
+    }
+  }
+
   return null;
+}
+
+export function createPermissiveBoundary(
+  rootDir: string,
+  options?: {
+    readonly configGlobs?: readonly string[];
+    readonly readonlyCheck?: ReadonlyCheckFn;
+    readonly tddBoundary?: BoundaryContext | null;
+    readonly permissiveRw?: boolean;
+  },
+): BoundaryContext {
+  const absRoot = path.resolve(rootDir);
+  const tdd = options?.tddBoundary;
+  return {
+    rootDir: absRoot,
+    configGlobs: options?.configGlobs ?? [],
+    tddMathcheckRoot: tdd?.tddMathcheckRoot ?? null,
+    tddMathcheckReadonlyFiles: tdd?.tddMathcheckReadonlyFiles ?? new Set(),
+    tddMathcheckDirPrefixes: tdd?.tddMathcheckDirPrefixes ?? [],
+    tddMathcheckContractGlobs: tdd?.tddMathcheckContractGlobs ?? [],
+    permissiveRw: options?.permissiveRw ?? true,
+    ...(options?.readonlyCheck !== undefined ? { readonlyCheck: options.readonlyCheck } : {}),
+  };
 }

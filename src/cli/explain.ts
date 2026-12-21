@@ -24,10 +24,15 @@ export function renderExplainAll(): string {
 
 export function renderExplainCode(code: DiagnosticCode): string {
   const spec = getDiagnosticSpec(code);
+  const suppressibleLine = !spec.suppressible
+    ? "no"
+    : code === "W203" || code === "W204"
+      ? "yes (shell '# cm-allow[CODE]: <reason>', unless toolPriority.hookGate=strict)"
+      : "yes (source lint only, requires reason)";
   const lines = [
     `${spec.code} [${spec.group}]`,
     `severity:     ${spec.defaultSeverity}`,
-    `suppressible: ${spec.suppressible ? "yes (source lint only, requires reason)" : "no"}`,
+    `suppressible: ${suppressibleLine}`,
     `summary:      ${spec.summary}`,
     "",
     "rationale:",

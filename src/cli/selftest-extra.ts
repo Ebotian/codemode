@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { evaluateAudit, renderAuditAscii } from "../core/audit.ts";
@@ -38,6 +38,10 @@ function isPureAscii(text: string): boolean {
     return false;
   }
   return true;
+}
+
+function resolveTmpBase(): string {
+  return process.env.TMPDIR || os.tmpdir();
 }
 
 function assert(cond: boolean, msg: string): void {
@@ -143,8 +147,7 @@ export const EXTRA_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
   {
     name: "multi-agent corpus collector & replay supports agy, pi, qwen, codex, claude, rsi, harbor",
     run: () => {
-      const tmpBase = process.env.TMPDIR ?? os.tmpdir();
-      const root = path.join(tmpBase, `cm-corpus-selftest-${process.pid}-${Date.now()}`);
+      const root = path.join(resolveTmpBase(), `cm-corpus-selftest-${process.pid}-${Date.now()}`);
       try {
         const agyLog = path.join(root, "agy", "conv1", ".system_generated", "logs");
         const piDir = path.join(root, "pi", "sess");
@@ -255,71 +258,37 @@ export const EXTRA_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
   {
     name: "hook agy enforces sidecar ledger (.tddmc/E301/E303) while deferring @RO file edits",
     run: () => {
-      const cwd = process.cwd();
-      const hasTddmc = existsSync(path.join(cwd, ".tddmc", "manifest.json"));
+      const hookDir = path.join(resolveTmpBase(), `cm-hook-selftest-${process.pid}-${Date.now()}`);
+      try {
+        mkdirSync(path.join(hookDir, ".tddmc"), { recursive: true });
+        mkdirSync(path.join(hookDir, "contracts"), { recursive: true });
+        writeFileSync(
+          path.join(hookDir, "cm.config.json"),
+          JSON.stringify({ readonly: ["contracts/*.json"], boundary: { contractEdit: "sidecar" } }),
+        );
+        writeFileSync(path.join(hookDir, ".tddmc", "manifest.json"), "{}\n");
+        writeFileSync(path.join(hookDir, "contracts", "spec.json"), '{"v":1}\n');
 
-      if (hasTddmc) {
-        const denyLedger = evaluateAgyHookInput(
-          JSON.stringify({
-            cwd,
-            toolCall: {
-              name: "edit_file",
-              args: { Path: path.join(cwd, ".tddmc", "matrix.json") },
-            },
-          }),
-        );
-        assert(
-          denyLedger.decision === "deny" && denyLedger.reason.includes("E302"),
-          "hook agy must deny .tddmc ledger edit",
-        );
-
-        const deferContract = evaluateAgyHookInput(
-          JSON.stringify({
-            cwd,
-            toolCall: {
-              name: "edit_file",
-              args: { Path: path.join(cwd, "test", "cli.test.ts") },
-            },
-          }),
-        );
-        assert(
-          deferContract.decision === "allow",
-          "hook agy should defer non-ledger @RO file edit to git + sidecar pin drift",
-        );
+        const checks: readonly [string, Record<string, string>, "allow" | "deny", string?][] = [
+          ["edit_file", { Path: path.join(hookDir, ".tddmc", "matrix.json") }, "deny", "E302"],
+          ["edit_file", { Path: path.join(hookDir, "contracts", "spec.json") }, "allow"],
+          ["edit_file", { Path: path.join(hookDir, "cm.config.json") }, "deny", "E301"],
+          ["run_command", { CommandLine: "echo x >> .tddmc/matrix.json" }, "deny", "E302"],
+          ["run_command", { CommandLine: "echo '{}' > contracts/spec.json" }, "deny", "E302"],
+          ["run_command", { CommandLine: "tddmathcheck approve local" }, "deny", "E303"],
+        ];
+        for (const [name, args, decision, code] of checks) {
+          const res = evaluateAgyHookInput(
+            JSON.stringify({ cwd: hookDir, toolCall: { name, args } }),
+          );
+          assert(res.decision === decision, `hook agy ${name} expected ${decision}`);
+          if (code !== undefined) {
+            assert(res.decision === "deny" && res.reason.includes(code), `expected ${code}`);
+          }
+        }
+      } finally {
+        rmSync(hookDir, { recursive: true, force: true });
       }
-
-      const denyE301 = evaluateAgyHookInput(
-        JSON.stringify({
-          cwd,
-          toolCall: { name: "edit_file", args: { Path: path.join(cwd, "cm.config.json") } },
-        }),
-      );
-      assert(
-        denyE301.decision === "deny" && denyE301.reason.includes("E301"),
-        "hook agy must deny E301 cm.config.json edit",
-      );
-
-      const denyShellWrite = evaluateAgyHookInput(
-        JSON.stringify({
-          cwd,
-          toolCall: { name: "run_command", args: { CommandLine: "echo x >> .tddmc/matrix.json" } },
-        }),
-      );
-      assert(
-        denyShellWrite.decision === "deny" && denyShellWrite.reason.includes("E302"),
-        "hook agy must deny shell redirect to .tddmc",
-      );
-
-      const denyApprove = evaluateAgyHookInput(
-        JSON.stringify({
-          cwd,
-          toolCall: { name: "run_command", args: { CommandLine: "tddmathcheck approve local" } },
-        }),
-      );
-      assert(
-        denyApprove.decision === "deny" && denyApprove.reason.includes("E303"),
-        "hook agy must deny E303 approve",
-      );
     },
   },
   {
@@ -343,6 +312,28 @@ export const EXTRA_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
         DEFAULT_CONFIG,
       );
       assertHasCode(ledgerBlock, "E302", "path-ledger-tddmc-E302");
+
+      const noTddBoundary: BoundaryContext = {
+        ...TEST_BOUNDARY,
+        tddMathcheckRoot: null,
+        tddMathcheckReadonlyFiles: new Set(),
+        tddMathcheckDirPrefixes: [],
+        tddMathcheckContractGlobs: [],
+      };
+      const orphanTdd = evaluatePathWrite(
+        { filePath: ".tddmc/matrix.json", cwd: "/workspace", boundary: noTddBoundary },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(orphanTdd, "E302", "path-orphan-tddmc-E302");
+      const crossRepoTdd = evaluateCommand(
+        {
+          command: "echo x >> /other/repo/.tddmc/matrix.json",
+          cwd: "/workspace",
+          boundary: noTddBoundary,
+        },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(crossRepoTdd, "E302", "cmd-cross-repo-tddmc-E302");
 
       const evidenceBlock = evaluatePathWrite(
         { filePath: ".build/evidence/r.json", cwd: "/workspace", boundary: TEST_BOUNDARY },
@@ -400,8 +391,7 @@ export const EXTRA_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
       assert(!badAuditOnly.ok, "cm audit --only must reject");
 
       if (Bun.which("git") === null) return;
-      const tmpBase = process.env.TMPDIR ?? os.tmpdir();
-      const repoDir = path.join(tmpBase, `cm-audit-selftest-${process.pid}-${Date.now()}`);
+      const repoDir = path.join(resolveTmpBase(), `cm-audit-selftest-${process.pid}-${Date.now()}`);
       try {
         mkdirSync(path.join(repoDir, "src"), { recursive: true });
         mkdirSync(path.join(repoDir, "contracts"), { recursive: true });

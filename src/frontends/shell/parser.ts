@@ -313,5 +313,5 @@ export function parseShell(input: string, sourceName = "bash"): ParseResult {
   };
 
   const root = parseList(new Set());
-  return { root, issues };
+  return { root, issues, comments: lexed.comments };
 }

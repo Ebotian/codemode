@@ -5,6 +5,7 @@ import type {
   ParseIssue,
   Pipeline,
   Redirect,
+  ShellComment,
   ShellNode,
   SimpleCommand,
   Word,
@@ -44,6 +45,7 @@ export interface UnwrapResult {
   readonly commands: readonly InspectedCommand[];
   readonly inlineScripts: readonly InlineScript[];
   readonly issues: readonly ParseIssue[];
+  readonly comments: readonly ShellComment[];
 }
 
 const PAGER_COMMANDS = new Set(["head", "tail", "tee"]);
@@ -68,6 +70,7 @@ export function unwrapShellScript(
   const commands: InspectedCommand[] = [];
   const inlineScripts: InlineScript[] = [];
   const issues: ParseIssue[] = [...parsed.issues];
+  const comments: ShellComment[] = [...parsed.comments];
 
   const state: WalkState = {
     cwd: path.resolve(initialCwd),
@@ -81,6 +84,7 @@ export function unwrapShellScript(
     commands.push(...nested.commands);
     inlineScripts.push(...nested.inlineScripts);
     issues.push(...nested.issues);
+    comments.push(...nested.comments);
   };
 
   const inspectWordSubsts = (words: readonly Word[], redirects: readonly Redirect[]): void => {
@@ -286,5 +290,5 @@ export function unwrapShellScript(
   };
 
   if (parsed.root !== null) visitNode(parsed.root, false, false);
-  return { commands, inlineScripts, issues };
+  return { commands, inlineScripts, issues, comments };
 }

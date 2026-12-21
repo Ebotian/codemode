@@ -4,10 +4,13 @@ import { resolveProfile } from "./profiles.ts";
 import {
   type DaemonRequest,
   type DaemonResponse,
+  type DaemonWireRequest,
+  type DaemonWireResponse,
   DEFAULT_IDLE_EXIT_MS,
   resolveLogDir,
 } from "./protocol.ts";
 import { PtySession } from "./session.ts";
+import { validateRegexPattern } from "./session-io.ts";
 
 export interface DaemonOptions {
   readonly socketPath: string;
@@ -22,6 +25,7 @@ export interface DaemonHandle {
 
 interface SocketConnState {
   buffer: string;
+  closed: boolean;
 }
 
 export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
@@ -47,9 +51,26 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
   }
 
   const sessions = new Map<string, PtySession>();
+  const sessionQueues = new Map<string, Promise<void>>();
   let nextSeqId = 1;
   let lastActiveAt = Date.now();
   let shuttingDown = false;
+
+  const enqueueSession = <T>(id: string, fn: () => Promise<T>): Promise<T> => {
+    const prev = sessionQueues.get(id) ?? Promise.resolve();
+    const next = prev.catch(() => undefined).then(fn);
+    const marker = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    sessionQueues.set(id, marker);
+    void marker.then(() => {
+      if (sessionQueues.get(id) === marker) {
+        sessionQueues.delete(id);
+      }
+    });
+    return next;
+  };
 
   const allocId = (requested?: string): string => {
     if (requested !== undefined && requested.length > 0) {
@@ -62,6 +83,20 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
       }
     }
   };
+
+  const notFoundResp = (id: string): DaemonResponse => ({
+    ok: false,
+    code: "NOT_FOUND",
+    error: `unknown session '${id}'`,
+    fix: "call list to inspect active sessions or open a new session",
+  });
+
+  const exitedResp = (id: string, exitCode: number | null): DaemonResponse => ({
+    ok: false,
+    code: "RUNTIME",
+    error: `session '${id}' already exited (exitCode=${exitCode ?? "unknown"})`,
+    fix: `call close on '${id}' and open a new session`,
+  });
 
   const handleRequest = async (req: DaemonRequest): Promise<DaemonResponse> => {
     lastActiveAt = Date.now();
@@ -79,94 +114,156 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
       case "status": {
         const s = sessions.get(req.id);
         if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+          return notFoundResp(req.id);
         }
         return { ok: true, kind: "status", summary: s.summary() };
       }
 
       case "open": {
         if (req.argv.length === 0) {
-          return { ok: false, code: "USAGE", error: "open requires a command" };
+          return {
+            ok: false,
+            code: "USAGE",
+            error: "open requires a command",
+            fix: "provide a non-empty argv array",
+          };
+        }
+        const promptErr = validateRegexPattern(req.prompt, "prompt");
+        if (promptErr !== null) {
+          return {
+            ok: false,
+            code: "USAGE",
+            error: promptErr,
+            fix: "fix JavaScript RegExp syntax in prompt",
+          };
         }
         const id = allocId(req.id);
         if (sessions.has(id)) {
-          return { ok: false, code: "USAGE", error: `session '${id}' already exists` };
+          return {
+            ok: false,
+            code: "USAGE",
+            error: `session '${id}' already exists`,
+            fix: "reuse existing session id, close it first, or omit id to auto-allocate",
+          };
         }
         const profile = resolveProfile(req.profile, req.argv, {
           ...(req.prompt !== undefined ? { prompt: req.prompt } : {}),
           ...(req.withInit !== undefined ? { withInit: req.withInit } : {}),
         });
-        const session = new PtySession({
-          id,
-          profile,
-          rawArgv: req.argv,
-          cwd: req.cwd,
-          logDir,
-        });
+        let session: PtySession;
+        try {
+          session = new PtySession({
+            id,
+            profile,
+            rawArgv: req.argv,
+            cwd: req.cwd,
+            logDir,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          return {
+            ok: false,
+            code: "RUNTIME",
+            error: `failed to spawn '${req.argv[0]}': ${msg}`,
+            fix: "verify executable exists in PATH and argv is valid",
+          };
+        }
         sessions.set(id, session);
-        const step = await session.waitReady({
-          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
-          ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
-          ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
-          ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
-          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+        return enqueueSession(id, async () => {
+          const step = await session.waitReady({
+            ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+            ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+            ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
+            ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
+            ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+          });
+          return { ok: true, kind: "step", step };
         });
-        return { ok: true, kind: "step", step };
       }
 
       case "send": {
-        const s = sessions.get(req.id);
-        if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+        const expectErr = validateRegexPattern(req.expect, "expect");
+        if (expectErr !== null) {
+          return {
+            ok: false,
+            code: "USAGE",
+            error: expectErr,
+            fix: "fix JavaScript RegExp syntax in expect",
+          };
         }
-        const step = await s.send(req.command, {
-          ...(req.expect !== undefined ? { expect: req.expect } : {}),
-          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
-          ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
-          ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
-          ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
-          ...(req.full !== undefined ? { full: req.full } : {}),
-          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+        return enqueueSession(req.id, async () => {
+          const s = sessions.get(req.id);
+          if (s === undefined) {
+            return notFoundResp(req.id);
+          }
+          if (s.isExited()) {
+            return exitedResp(req.id, s.getExitCode());
+          }
+          const step = await s.send(req.command, {
+            ...(req.expect !== undefined ? { expect: req.expect } : {}),
+            ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+            ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+            ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
+            ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
+            ...(req.full !== undefined ? { full: req.full } : {}),
+            ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+          });
+          return { ok: true, kind: "step", step };
         });
-        return { ok: true, kind: "step", step };
       }
 
-      case "key": {
-        const s = sessions.get(req.id);
-        if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
-        }
-        const step = await s.sendKeys(req.keys, {
-          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
-          ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
-          ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
-          ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
-          ...(req.full !== undefined ? { full: req.full } : {}),
-          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+      case "key":
+        return enqueueSession(req.id, async () => {
+          const s = sessions.get(req.id);
+          if (s === undefined) {
+            return notFoundResp(req.id);
+          }
+          if (s.isExited()) {
+            return exitedResp(req.id, s.getExitCode());
+          }
+          const step = await s.sendKeys(req.keys, {
+            ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+            ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+            ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
+            ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
+            ...(req.full !== undefined ? { full: req.full } : {}),
+            ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+          });
+          return { ok: true, kind: "step", step };
         });
-        return { ok: true, kind: "step", step };
-      }
 
       case "read": {
-        const s = sessions.get(req.id);
-        if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+        const expectErr = validateRegexPattern(req.expect, "expect");
+        if (expectErr !== null) {
+          return {
+            ok: false,
+            code: "USAGE",
+            error: expectErr,
+            fix: "fix JavaScript RegExp syntax in expect",
+          };
         }
-        const step = await s.read({
-          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
-          ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
-          ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
-          ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
-          ...(req.full !== undefined ? { full: req.full } : {}),
-          ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+        return enqueueSession(req.id, async () => {
+          const s = sessions.get(req.id);
+          if (s === undefined) {
+            return notFoundResp(req.id);
+          }
+          const step = await s.read({
+            ...(req.expect !== undefined ? { expect: req.expect } : {}),
+            ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+            ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+            ...(req.maxLines !== undefined ? { maxLines: req.maxLines } : {}),
+            ...(req.maxBytes !== undefined ? { maxBytes: req.maxBytes } : {}),
+            ...(req.full !== undefined ? { full: req.full } : {}),
+            ...(req.focusPane !== undefined ? { focusPane: req.focusPane } : {}),
+          });
+          return { ok: true, kind: "step", step };
         });
-        return { ok: true, kind: "step", step };
       }
 
       case "screen": {
         const s = sessions.get(req.id);
         if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+          return notFoundResp(req.id);
         }
         const screen = s.getScreen({
           ...(req.pane !== undefined ? { pane: req.pane } : {}),
@@ -181,28 +278,29 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
       case "resize": {
         const s = sessions.get(req.id);
         if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+          return notFoundResp(req.id);
         }
         s.resize(req.cols, req.rows);
         return { ok: true, kind: "resize", id: req.id, cols: req.cols, rows: req.rows };
       }
 
-      case "interrupt": {
-        const s = sessions.get(req.id);
-        if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
-        }
-        const step = await s.interrupt({
-          ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
-          ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+      case "interrupt":
+        return enqueueSession(req.id, async () => {
+          const s = sessions.get(req.id);
+          if (s === undefined) {
+            return notFoundResp(req.id);
+          }
+          const step = await s.interrupt({
+            ...(req.timeoutMs !== undefined ? { timeoutMs: req.timeoutMs } : {}),
+            ...(req.idleMs !== undefined ? { idleMs: req.idleMs } : {}),
+          });
+          return { ok: true, kind: "step", step };
         });
-        return { ok: true, kind: "step", step };
-      }
 
       case "log": {
         const s = sessions.get(req.id);
         if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+          return notFoundResp(req.id);
         }
         const log = s.readLog({
           ...(req.startLine !== undefined ? { startLine: req.startLine } : {}),
@@ -215,7 +313,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
       case "repro": {
         const s = sessions.get(req.id);
         if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${req.id}'` };
+          return notFoundResp(req.id);
         }
         return {
           ok: true,
@@ -232,22 +330,26 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
         if (req.all === true) {
           const ids = [...sessions.keys()];
           await Promise.allSettled(
-            ids.map(async (id) => {
-              const s = sessions.get(id);
-              sessions.delete(id);
-              if (s !== undefined) await s.close();
-            }),
+            ids.map((id) =>
+              enqueueSession(id, async () => {
+                const s = sessions.get(id);
+                sessions.delete(id);
+                if (s !== undefined) await s.close();
+              }),
+            ),
           );
           return { ok: true, kind: "close", closedIds: ids };
         }
         const targetId = req.id ?? "";
-        const s = sessions.get(targetId);
-        if (s === undefined) {
-          return { ok: false, code: "NOT_FOUND", error: `unknown session '${targetId}'` };
-        }
-        sessions.delete(targetId);
-        await s.close();
-        return { ok: true, kind: "close", closedIds: [targetId] };
+        return enqueueSession(targetId, async () => {
+          const s = sessions.get(targetId);
+          if (s === undefined) {
+            return notFoundResp(targetId);
+          }
+          sessions.delete(targetId);
+          await s.close();
+          return { ok: true, kind: "close", closedIds: [targetId] };
+        });
       }
 
       case "shutdown": {
@@ -263,7 +365,13 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
     unix: socketPath,
     socket: {
       open(socket) {
-        socket.data = { buffer: "" };
+        socket.data = { buffer: "", closed: false };
+      },
+      close(socket) {
+        socket.data.closed = true;
+      },
+      end(socket) {
+        socket.data.closed = true;
       },
       data(socket, chunk) {
         socket.data.buffer += Buffer.from(chunk).toString("utf8");
@@ -272,9 +380,9 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
         for (const line of lines) {
           const trimmed = line.trim();
           if (trimmed.length === 0) continue;
-          let parsed: DaemonRequest;
+          let parsed: DaemonWireRequest;
           try {
-            parsed = JSON.parse(trimmed) as DaemonRequest;
+            parsed = JSON.parse(trimmed) as DaemonWireRequest;
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             const errResp: DaemonResponse = {
@@ -282,28 +390,37 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
               code: "USAGE",
               error: `invalid daemon JSON request: ${msg}`,
             };
-            socket.write(`${JSON.stringify(errResp)}\n`);
-            socket.end();
+            if (!socket.data.closed) {
+              socket.write(`${JSON.stringify(errResp)}\n`);
+              socket.end();
+            }
             continue;
           }
 
+          const { reqId, keepAlive } = parsed;
+          const keepSocketOpen = keepAlive === true;
+          const writeWireResp = (resp: DaemonResponse): void => {
+            if (socket.data.closed) return;
+            const wireResp: DaemonWireResponse = reqId !== undefined ? { ...resp, reqId } : resp;
+            socket.write(`${JSON.stringify(wireResp)}\n`);
+          };
+
           void handleRequest(parsed)
             .then(async (resp) => {
-              socket.write(`${JSON.stringify(resp)}\n`);
-              socket.end();
+              writeWireResp(resp);
+              if ((!keepSocketOpen || parsed.action === "shutdown") && !socket.data.closed) {
+                socket.end();
+              }
               if (parsed.action === "shutdown" && stopDaemon !== null) {
                 await stopDaemon();
               }
             })
             .catch((err) => {
               const msg = err instanceof Error ? err.message : String(err);
-              const errResp: DaemonResponse = {
-                ok: false,
-                code: "RUNTIME",
-                error: msg,
-              };
-              socket.write(`${JSON.stringify(errResp)}\n`);
-              socket.end();
+              writeWireResp({ ok: false, code: "RUNTIME", error: msg });
+              if (!keepSocketOpen && !socket.data.closed) {
+                socket.end();
+              }
             });
         }
       },

@@ -16,18 +16,7 @@ export interface Word {
 }
 
 export type RedirectOp =
-  | ">"
-  | ">>"
-  | ">|"
-  | "<"
-  | "<>"
-  | "<<"
-  | "<<-"
-  | "<<<"
-  | "&>"
-  | "&>>"
-  | ">&"
-  | "<&";
+  ">" | ">>" | ">|" | "<" | "<>" | "<<" | "<<-" | "<<<" | "&>" | "&>>" | ">&" | "<&";
 
 export interface Redirect {
   readonly op: RedirectOp;
@@ -75,14 +64,7 @@ export interface List {
 }
 
 export type CompoundKind =
-  | "for"
-  | "while"
-  | "until"
-  | "if"
-  | "case"
-  | "subshell"
-  | "group"
-  | "function";
+  "for" | "while" | "until" | "if" | "case" | "subshell" | "group" | "function";
 
 export interface Compound {
   readonly kind: "compound";
@@ -95,6 +77,12 @@ export interface Compound {
 
 export type ShellNode = SimpleCommand | Pipeline | List | Compound;
 
+export interface ShellComment {
+  readonly text: string;
+  readonly standalone: boolean;
+  readonly span: SourceSpan;
+}
+
 export interface ParseIssue {
   readonly code: "E004";
   readonly message: string;
@@ -105,4 +93,5 @@ export interface ParseIssue {
 export interface ParseResult {
   readonly root: ShellNode | null;
   readonly issues: readonly ParseIssue[];
+  readonly comments: readonly ShellComment[];
 }

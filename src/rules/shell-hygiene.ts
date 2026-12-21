@@ -126,13 +126,52 @@ function isDangerousRmTarget(target: string): boolean {
   );
 }
 
+function isShortSocketPacingSleep(
+  lines: readonly string[],
+  lineIdx: number,
+  fullCode: string,
+  activeLine: string,
+): boolean {
+  const sleepMatch = /\b(?:time|asyncio)\.sleep\s*\(\s*([0-9]*\.?[0-9]+)\s*\)/.exec(activeLine);
+  if (sleepMatch === null) return false;
+  const val = Number(sleepMatch[1]);
+  if (!Number.isFinite(val) || val <= 0 || val >= 0.5) return false;
+  if (!/\b(?:socket|pwn|remote|process|sendall|sendline|send|recv)\b/.test(fullCode)) {
+    return false;
+  }
+  if (/\b(?:while|for)\b/.test(activeLine)) return false;
+
+  const currentIndent = (lines[lineIdx] ?? "").search(/\S|$/);
+  let minIndent = currentIndent;
+  for (let i = lineIdx - 1; i >= 0; i--) {
+    const raw = lines[i] ?? "";
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
+    const indent = raw.search(/\S|$/);
+    if (indent < minIndent) {
+      minIndent = indent;
+      if (/^(?:async\s+)?(?:while|for)\b/.test(trimmed)) {
+        return false;
+      }
+      if (minIndent === 0) break;
+    }
+  }
+  return true;
+}
+
 export function evaluateShellHygiene(
   commands: readonly InspectedCommand[],
   inlineScripts: readonly InlineScript[],
   fullCommand: string,
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const repro = formatShellRepro(fullCommand);
+  let cachedRepro: string | undefined;
+  const getRepro = (): string => {
+    if (cachedRepro === undefined) {
+      cachedRepro = formatShellRepro(fullCommand);
+    }
+    return cachedRepro;
+  };
 
   for (const cmd of commands) {
     const argVals = cmd.args.map((w) => w.value);
@@ -147,7 +186,7 @@ export function evaluateShellHygiene(
         message: "blind sleep command is forbidden",
         snippet: `sleep ${argVals.join(" ")}`.trim(),
         fix: "replace sleep with an event/readiness condition check",
-        repro,
+        repro: getRepro(),
       });
     }
 
@@ -172,7 +211,7 @@ export function evaluateShellHygiene(
           message: `git ${sub} bypasses hooks with '--no-verify'`,
           snippet: `git ${sub} ${subArgs.join(" ")}`.trim(),
           fix: `remove '--no-verify' / '-n' and fix hook checks`,
-          repro,
+          repro: getRepro(),
         });
       }
 
@@ -188,7 +227,7 @@ export function evaluateShellHygiene(
           message: "git push '--force' overwrites remote history without lease check",
           snippet: `git push ${subArgs.join(" ")}`.trim(),
           fix: "use 'git push --force-with-lease' instead of '--force'",
-          repro,
+          repro: getRepro(),
         });
       }
 
@@ -200,7 +239,7 @@ export function evaluateShellHygiene(
           message: "destructive 'git reset --hard' discards uncommitted work",
           snippet: `git reset ${subArgs.join(" ")}`.trim(),
           fix: "stash or inspect changes before resetting",
-          repro,
+          repro: getRepro(),
         });
       }
 
@@ -216,7 +255,7 @@ export function evaluateShellHygiene(
           message: "destructive 'git clean' deletes untracked files permanently",
           snippet: `git clean ${subArgs.join(" ")}`.trim(),
           fix: "preview with 'git clean -n' or remove specific paths",
-          repro,
+          repro: getRepro(),
         });
       }
     }
@@ -236,7 +275,7 @@ export function evaluateShellHygiene(
               message: `destructive recursive deletion targeting '${target}'`,
               snippet: `rm ${argVals.join(" ")}`.trim(),
               fix: "target an explicit subdirectory or disposable file path",
-              repro,
+              repro: getRepro(),
             });
             break;
           }
@@ -257,7 +296,7 @@ export function evaluateShellHygiene(
         snippet: `${cmd.commandName} ... | head/tail/tee`,
         notes,
         fix: `set -o pipefail; ${fullCommand.trim()}`,
-        repro,
+        repro: getRepro(),
       });
     }
   }
@@ -271,7 +310,7 @@ export function evaluateShellHygiene(
       const commentIdx = lineText.indexOf("#");
       const active = commentIdx >= 0 ? lineText.slice(0, commentIdx) : lineText;
       const match = /\b(time|asyncio)\.sleep\s*\(/.exec(active);
-      if (match !== null) {
+      if (match !== null && !isShortSocketPacingSleep(lines, i, script.code, active)) {
         diagnostics.push({
           code: "E101",
           severity: "error",
@@ -279,7 +318,7 @@ export function evaluateShellHygiene(
           message: `blind sleep '${match[1]}.sleep(...)' inside inline python script`,
           snippet: active.trim(),
           fix: "wait for explicit readiness condition instead of sleeping",
-          repro,
+          repro: getRepro(),
         });
       }
     }

@@ -13,7 +13,9 @@ export interface LintCodemodeInput {
   readonly sourceName: string;
   readonly code: string;
   readonly config: CmConfig;
+  readonly allowDynamicShell?: boolean;
   readonly checkEmbeddedCommand: (command: string, span: SourceSpan) => readonly Diagnostic[];
+  readonly checkEmbeddedPathWrite?: (filePath: string, span: SourceSpan) => readonly Diagnostic[];
 }
 
 export function evaluateCodeFile(input: LintFileInput): readonly Diagnostic[] {
@@ -35,6 +37,12 @@ export function evaluateCodeSnippet(input: LintCodemodeInput): readonly Diagnost
     mode: "codemode",
     maxFileLines: input.config.maxFileLines,
     forbidShell: input.config.codemode.forbidShell,
+    ...(input.allowDynamicShell !== undefined
+      ? { allowDynamicShell: input.allowDynamicShell }
+      : {}),
     checkEmbeddedCommand: input.checkEmbeddedCommand,
+    ...(input.checkEmbeddedPathWrite !== undefined
+      ? { checkEmbeddedPathWrite: input.checkEmbeddedPathWrite }
+      : {}),
   });
 }

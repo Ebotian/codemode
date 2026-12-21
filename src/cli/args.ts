@@ -41,6 +41,11 @@ export type CliAction =
       readonly target: "agy";
     }
   | {
+      readonly kind: "hook";
+      readonly target: "pi";
+      readonly serve: boolean;
+    }
+  | {
       readonly kind: "explain";
       readonly code?: DiagnosticCode;
     };
@@ -52,7 +57,7 @@ export type ParseCliResult =
 export const CM_PRIME_CARD = [
   "@CM       Deterministic agent policy & discipline gatekeeper (pure ASCII, zero MCP).",
   "@CMD      cm gate [--json] [--strict] -- <shell-cmd> | cm gate --path <file>",
-  "          cm lint <paths...> [--json] [--strict] | cm audit [--json] | cm hook agy",
+  "          cm lint <paths...> [--json] [--strict] | cm audit [--json] | cm hook <agy|pi>",
   "@RULE     Apply reported fix[CODE] or inspect cm explain CODE before retrying.",
   "          E3xx (E301/E302/E303) are non-suppressible hard errors (boundaries & approve).",
   "          Suppress non-hard codes only with reason: // cm-next[CODE]: <reason>.",
@@ -74,6 +79,7 @@ export const HELP_TEXT = [
   "                               Check TS/JS files and suppression pragmas",
   "  audit [--json] [--strict]    Report Git working-tree boundary/contract drift",
   "  hook agy                     Evaluate Antigravity PreToolUse JSON from stdin",
+  "  hook pi [--serve]            Evaluate Pi tool_call JSON (or persistent NDJSON with --serve)",
   "  explain [CODE]               Show specification and examples for a code",
   "",
   "Global options:",
@@ -96,6 +102,7 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
   let only: DiagnosticCode | undefined;
   let json = false;
   let strict = false;
+  let serve = false;
   let commandName: string | null = null;
   const positional: string[] = [];
   let seenDoubleDash = false;
@@ -160,6 +167,10 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
       strict = true;
       continue;
     }
+    if (arg === "--serve") {
+      serve = true;
+      continue;
+    }
     if (arg.startsWith("-")) {
       return { ok: false, error: `unknown option '${arg}'` };
     }
@@ -177,6 +188,9 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
   if (gatePath !== undefined && commandName !== "gate") {
     return { ok: false, error: "'--path' is only valid with the 'gate' command" };
   }
+  if (serve && commandName !== "hook") {
+    return { ok: false, error: "'--serve' is only valid with 'hook pi'" };
+  }
 
   if (commandName === "prime") {
     if (positional.length > 0) {
@@ -186,10 +200,17 @@ export function parseCliArgs(argv: readonly string[], defaultCwd: string): Parse
   }
 
   if (commandName === "hook") {
-    if (positional.length !== 1 || positional[0] !== "agy") {
-      return { ok: false, error: "hook requires a supported target (supported: agy)" };
+    const target = positional[0];
+    if (positional.length !== 1 || (target !== "agy" && target !== "pi")) {
+      return { ok: false, error: "hook requires a supported target (supported: agy, pi)" };
     }
-    return { ok: true, action: { kind: "hook", target: "agy" } };
+    if (target === "agy") {
+      if (serve) {
+        return { ok: false, error: "'--serve' is only valid with 'hook pi'" };
+      }
+      return { ok: true, action: { kind: "hook", target: "agy" } };
+    }
+    return { ok: true, action: { kind: "hook", target: "pi", serve } };
   }
 
   if (commandName === "explain") {

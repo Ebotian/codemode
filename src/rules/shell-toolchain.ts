@@ -3,7 +3,9 @@ import path from "node:path";
 import type { DiagnosticCode } from "../core/codes.ts";
 import type { CmConfig } from "../core/config.ts";
 import { type Diagnostic, formatShellRepro } from "../core/diagnostic.ts";
+import { resolveToolAvailability, type ToolAvailabilityOverride } from "../core/tool-probe.ts";
 import type { InspectedCommand } from "../frontends/shell/unwrap.ts";
+import { evaluateToolPriority } from "./tool-priority.ts";
 
 export interface ActiveToolchains {
   readonly uvActive: boolean;
@@ -40,26 +42,39 @@ function hasBunMarkers(dir: string): boolean {
   return existsSync(path.join(dir, "bun.lock")) || existsSync(path.join(dir, "bun.lockb"));
 }
 
+export function isUvToolchainActive(cwd: string, config: CmConfig, only?: DiagnosticCode): boolean {
+  if (config.toolchain.python === "uv" || only === "E201") {
+    return true;
+  }
+  if (config.toolchain.python === "auto") {
+    return findUpwardPredicate(cwd, hasUvMarkers);
+  }
+  return false;
+}
+
+export function isBunToolchainActive(
+  cwd: string,
+  config: CmConfig,
+  only?: DiagnosticCode,
+): boolean {
+  if (config.toolchain.js === "bun" || only === "E202") {
+    return true;
+  }
+  if (config.toolchain.js === "auto") {
+    return findUpwardPredicate(cwd, hasBunMarkers);
+  }
+  return false;
+}
+
 export function detectActiveToolchains(
   cwd: string,
   config: CmConfig,
   only?: DiagnosticCode,
 ): ActiveToolchains {
-  let uvActive = false;
-  if (config.toolchain.python === "uv" || only === "E201") {
-    uvActive = true;
-  } else if (config.toolchain.python === "auto") {
-    uvActive = findUpwardPredicate(cwd, hasUvMarkers);
-  }
-
-  let bunActive = false;
-  if (config.toolchain.js === "bun" || only === "E202") {
-    bunActive = true;
-  } else if (config.toolchain.js === "auto") {
-    bunActive = findUpwardPredicate(cwd, hasBunMarkers);
-  }
-
-  return { uvActive, bunActive };
+  return {
+    uvActive: isUvToolchainActive(cwd, config, only),
+    bunActive: isBunToolchainActive(cwd, config, only),
+  };
 }
 
 function rewritePipToUv(args: readonly string[]): string {
@@ -127,37 +142,46 @@ function rewriteJsToolToBun(cmdName: string, args: readonly string[]): string {
   return `bun ${args.join(" ")}`.trim();
 }
 
-function getModernCliReplacement(
-  cmdName: string,
-): { readonly replacement: string; readonly hint: string } | null {
-  if (cmdName === "grep" || cmdName === "egrep" || cmdName === "fgrep") {
-    return { replacement: "rg", hint: "use 'rg' instead of grep" };
-  }
-  if (cmdName === "find") {
-    return { replacement: "fd", hint: "use 'fd' instead of find" };
-  }
-  if (cmdName === "sed") {
-    return { replacement: "sd", hint: "use 'sd' instead of sed" };
-  }
-  return null;
-}
-
 export function evaluateShellToolchain(
   commands: readonly InspectedCommand[],
   config: CmConfig,
   fullCommand: string,
   only?: DiagnosticCode,
+  availableTools?: ToolAvailabilityOverride,
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const repro = formatShellRepro(fullCommand);
+  let cachedRepro: string | undefined;
+  const getRepro = (): string => {
+    if (cachedRepro === undefined) {
+      cachedRepro = formatShellRepro(fullCommand);
+    }
+    return cachedRepro;
+  };
+  const availability = resolveToolAvailability(config.toolPriority.mode, availableTools);
+  const uvCache = new Map<string, boolean>();
+  const bunCache = new Map<string, boolean>();
+
+  const checkUvActive = (cwd: string): boolean => {
+    const cached = uvCache.get(cwd);
+    if (cached !== undefined) return cached;
+    const active = isUvToolchainActive(cwd, config, only);
+    uvCache.set(cwd, active);
+    return active;
+  };
+
+  const checkBunActive = (cwd: string): boolean => {
+    const cached = bunCache.get(cwd);
+    if (cached !== undefined) return cached;
+    const active = isBunToolchainActive(cwd, config, only);
+    bunCache.set(cwd, active);
+    return active;
+  };
 
   for (const cmd of commands) {
-    const argVals = cmd.args.map((w) => w.value);
-    const active = detectActiveToolchains(cmd.cwd, config, only);
-
     // E201: pip / pip3 (or python -m pip) in uv-managed workspace
-    if (active.uvActive) {
-      if (cmd.commandName === "pip" || cmd.commandName === "pip3") {
+    if (cmd.commandName === "pip" || cmd.commandName === "pip3") {
+      if (checkUvActive(cmd.cwd)) {
+        const argVals = cmd.args.map((w) => w.value);
         diagnostics.push({
           code: "E201",
           severity: "error",
@@ -165,13 +189,16 @@ export function evaluateShellToolchain(
           message: `forbidden '${cmd.commandName}' in uv-managed workspace`,
           snippet: `${cmd.commandName} ${argVals.join(" ")}`.trim(),
           fix: rewritePipToUv(argVals),
-          repro,
+          repro: getRepro(),
         });
-      } else if (
-        (cmd.commandName === "python" || cmd.commandName === "python3") &&
-        argVals[0] === "-m" &&
-        argVals[1] === "pip"
-      ) {
+      }
+    } else if (
+      (cmd.commandName === "python" || cmd.commandName === "python3") &&
+      cmd.args[0]?.value === "-m" &&
+      cmd.args[1]?.value === "pip"
+    ) {
+      if (checkUvActive(cmd.cwd)) {
+        const argVals = cmd.args.map((w) => w.value);
         diagnostics.push({
           code: "E201",
           severity: "error",
@@ -179,42 +206,36 @@ export function evaluateShellToolchain(
           message: `forbidden '${cmd.commandName} -m pip' in uv-managed workspace`,
           snippet: `${cmd.commandName} ${argVals.join(" ")}`.trim(),
           fix: rewritePipToUv(argVals.slice(2)),
-          repro,
+          repro: getRepro(),
+        });
+      }
+    } else if (
+      cmd.commandName === "npm" ||
+      cmd.commandName === "npx" ||
+      cmd.commandName === "yarn" ||
+      cmd.commandName === "pnpm"
+    ) {
+      // E202: npm / npx / yarn / pnpm in bun-managed workspace
+      if (checkBunActive(cmd.cwd)) {
+        const argVals = cmd.args.map((w) => w.value);
+        diagnostics.push({
+          code: "E202",
+          severity: "error",
+          span: cmd.span,
+          message: `forbidden '${cmd.commandName}' in bun-managed workspace`,
+          snippet: `${cmd.commandName} ${argVals.join(" ")}`.trim(),
+          fix: rewriteJsToolToBun(cmd.commandName, argVals),
+          repro: getRepro(),
         });
       }
     }
 
-    // E202: npm / npx / yarn / pnpm in bun-managed workspace
-    if (
-      active.bunActive &&
-      (cmd.commandName === "npm" ||
-        cmd.commandName === "npx" ||
-        cmd.commandName === "yarn" ||
-        cmd.commandName === "pnpm")
-    ) {
-      diagnostics.push({
-        code: "E202",
-        severity: "error",
-        span: cmd.span,
-        message: `forbidden '${cmd.commandName}' in bun-managed workspace`,
-        snippet: `${cmd.commandName} ${argVals.join(" ")}`.trim(),
-        fix: rewriteJsToolToBun(cmd.commandName, argVals),
-        repro,
-      });
-    }
-
-    // W203: legacy grep / find / sed
-    const modern = getModernCliReplacement(cmd.commandName);
-    if (modern !== null) {
-      diagnostics.push({
-        code: "W203",
-        severity: "warn",
-        span: cmd.span,
-        message: `legacy command '${cmd.commandName}' (${modern.hint})`,
-        snippet: `${cmd.commandName} ${argVals.join(" ")}`.trim(),
-        fix: `${modern.replacement} ...`,
-        repro,
-      });
+    // W203 / W204: dynamic host-aware tool priority resolution
+    if (config.toolPriority.mode !== "off") {
+      const priorityDiag = evaluateToolPriority(cmd, config, availability, fullCommand);
+      if (priorityDiag !== null) {
+        diagnostics.push(priorityDiag);
+      }
     }
   }
 

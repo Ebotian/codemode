@@ -17,17 +17,19 @@ export type SessionState = "ready" | "running" | "alt-screen" | "exited";
 export type SessionMode = "stream" | "alt-screen";
 export type OutputFormat = "default" | "bare" | "json";
 export type ProfileName =
-  | "auto"
-  | "gdb"
-  | "lldb"
-  | "pwndbg"
-  | "gef"
-  | "r2"
-  | "python"
-  | "tui"
-  | "raw";
+  "auto" | "gdb" | "lldb" | "pwndbg" | "gef" | "r2" | "python" | "tui" | "raw";
 
 export type ResolvedProfileName = Exclude<ProfileName, "auto">;
+
+export interface StepExecOptions {
+  readonly expect?: string;
+  readonly timeoutMs?: number;
+  readonly idleMs?: number;
+  readonly maxLines?: number;
+  readonly maxBytes?: number;
+  readonly full?: boolean;
+  readonly focusPane?: number;
+}
 
 export function resolveSocketPath(explicit?: string): string {
   if (explicit !== undefined && explicit.length > 0) {
@@ -95,6 +97,7 @@ export type DaemonRequest =
   | {
       readonly action: "read";
       readonly id: string;
+      readonly expect?: string;
       readonly timeoutMs?: number;
       readonly idleMs?: number;
       readonly maxLines?: number;
@@ -212,4 +215,13 @@ export type DaemonResponse =
       readonly ok: false;
       readonly error: string;
       readonly code: "USAGE" | "NOT_FOUND" | "RUNTIME";
+      readonly fix?: string;
     };
+
+export interface DaemonRequestMeta {
+  readonly reqId?: string | number;
+  readonly keepAlive?: boolean;
+}
+
+export type DaemonWireRequest = DaemonRequest & DaemonRequestMeta;
+export type DaemonWireResponse = DaemonResponse & { readonly reqId?: string | number };

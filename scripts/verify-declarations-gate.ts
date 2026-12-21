@@ -1,0 +1,279 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import {
+  buildGateSectionJsonl,
+  GATE_MODERN_TOOLS,
+} from "../integrations/pi/codemode/extensions/cm-gate-prompt.ts";
+import { evaluatePiHookInput, type PiHookDecision } from "../src/cli/hook-pi.ts";
+import { assert, ROOT_DIR } from "./verify-declarations-schema.ts";
+import { validateJsonlRfc2119 } from "./verify-pi-live.ts";
+
+const LEGACY_TOOL_NAMES = new Set([
+  "grep",
+  "egrep",
+  "fgrep",
+  "sed",
+  "find",
+  "awk",
+  "gawk",
+  "mawk",
+  "nawk",
+  "cut",
+]);
+
+function extractGateModernToolsAst(): string[] {
+  const filePath = path.join(ROOT_DIR, "integrations/pi/codemode/extensions/cm-gate-prompt.ts");
+  const src = readFileSync(filePath, "utf8");
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true);
+  const out: string[] = [];
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || decl.name.text !== "GATE_MODERN_TOOLS") continue;
+      let init = decl.initializer;
+      if (init !== undefined && ts.isAsExpression(init)) {
+        init = init.expression;
+      }
+      if (init !== undefined && ts.isArrayLiteralExpression(init)) {
+        for (const elem of init.elements) {
+          if (ts.isStringLiteral(elem)) out.push(elem.text);
+        }
+      }
+    }
+  }
+  return out.sort();
+}
+
+function extractCatalogModernToolsAst(): string[] {
+  const filePath = path.join(ROOT_DIR, "src/rules/tool-priority-catalog.ts");
+  const src = readFileSync(filePath, "utf8");
+  const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true);
+  const found = new Set<string>();
+
+  const collectFromExpr = (node: ts.Node): void => {
+    if (ts.isArrayLiteralExpression(node)) {
+      const hasNestedArray = node.elements.some((el) => ts.isArrayLiteralExpression(el));
+      if (hasNestedArray) {
+        for (const tier of node.elements) {
+          if (!ts.isArrayLiteralExpression(tier)) continue;
+          for (const item of tier.elements) {
+            if (ts.isStringLiteral(item) && !LEGACY_TOOL_NAMES.has(item.text)) {
+              found.add(item.text);
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, collectFromExpr);
+  };
+
+  for (const stmt of sf.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === "getPriorityTiers") {
+      collectFromExpr(stmt);
+    }
+  }
+  return [...found].sort();
+}
+
+function parseSectionRows(text: string): ReadonlyMap<string, Record<string, unknown>> {
+  const check = validateJsonlRfc2119(text);
+  assert(check.ok, `invalid <codemode_gate> JSONL+RFC2119: ${check.error ?? "unknown"}`);
+  const map = new Map<string, Record<string, unknown>>();
+  for (const line of text.split("\n")) {
+    const obj = JSON.parse(line) as Record<string, unknown>;
+    assert(typeof obj.id === "string", `missing id in gate row: ${line}`);
+    assert(!map.has(obj.id), `duplicate gate row id: ${obj.id}`);
+    map.set(obj.id, obj);
+  }
+  return map;
+}
+
+function evalBash(
+  command: string,
+  toolGate: "soft" | "strict" | "off",
+  availableTools: readonly string[],
+): PiHookDecision {
+  return evaluatePiHookInput(
+    JSON.stringify({
+      cwd: ROOT_DIR,
+      toolName: "bash",
+      input: { command },
+      policy: { toolGate, availableTools },
+    }),
+  );
+}
+
+function assertDeniedWithCode(decision: PiHookDecision, code: string, label: string): void {
+  assert(decision.decision === "deny", `${label}: expected deny(${code}), got allow`);
+  assert(
+    decision.reason.includes(`"code":"${code}"`),
+    `${label}: expected code ${code}, got ${decision.reason}`,
+  );
+}
+
+export function verifyGateDeclarationsLive(): number {
+  let checks = 0;
+
+  // 1. AST bijection: GATE_MODERN_TOOLS == modern tools in src/rules/tool-priority-catalog.ts
+  const gateAst = extractGateModernToolsAst();
+  const catalogAst = extractCatalogModernToolsAst();
+  assert(
+    JSON.stringify(gateAst) === JSON.stringify(catalogAst),
+    `GATE_MODERN_TOOLS AST mismatch: gate=${JSON.stringify(gateAst)} catalog=${JSON.stringify(catalogAst)}`,
+  );
+  checks++;
+
+  const fullTools = [...GATE_MODERN_TOOLS];
+
+  // 2. Shell hygiene (E101 + E106) declared in all modes and paired against real hook-pi
+  const softRows = parseSectionRows(
+    buildGateSectionJsonl({
+      hasPty: true,
+      hasRo: false,
+      toolGate: "soft",
+      availableTools: fullTools,
+    }),
+  );
+  assert(
+    softRows.has("cm.gate") && softRows.has("cm.hygiene") && softRows.has("cm.pty"),
+    "soft missing base rows",
+  );
+  assert(!softRows.has("cm.ro"), "soft with hasRo=false must omit cm.ro");
+  const softPrio = softRows.get("cm.priority");
+  assert(
+    softPrio !== undefined && softPrio.level === "SHOULD",
+    "soft must emit SHOULD cm.priority",
+  );
+  assert(
+    JSON.stringify(softPrio.exempt) ===
+      JSON.stringify(["# cm-allow[W203]: <reason>", "# cm-allow[W204]: <reason>"]),
+    "soft cm.priority must declare W203/W204 exemptions",
+  );
+  assert(
+    String(softPrio.rule).includes("cm-allow[W203]") &&
+      String(softPrio.rule).includes("cm-allow[W204]"),
+    "soft cm.priority rule missing cm-allow syntax",
+  );
+
+  assertDeniedWithCode(evalBash("sleep 1", "soft", fullTools), "E101", "E101 bad");
+  assert(evalBash("echo ok", "soft", fullTools).decision === "allow", "E101 good");
+  assertDeniedWithCode(
+    evalBash("python3 -c 'print(1)' | head -n 1", "soft", fullTools),
+    "E106",
+    "E106 bad",
+  );
+  assert(
+    evalBash("set -o pipefail; python3 -c 'print(1)' | head -n 1", "soft", fullTools).decision ===
+      "allow",
+    "E106 good",
+  );
+  assertDeniedWithCode(evalBash("grep -n x a.txt", "soft", fullTools), "W203", "soft W203 bad");
+  assert(evalBash("rg -n x a.txt", "soft", fullTools).decision === "allow", "soft W203 good");
+  assert(
+    evalBash("grep -n x a.txt # cm-allow[W203]: verif", "soft", fullTools).decision === "allow",
+    "soft W203 exempt",
+  );
+  assertDeniedWithCode(
+    evalBash("sed -i 's/a/b/' a.py", "soft", fullTools),
+    "W204",
+    "soft W204 bad",
+  );
+  assert(
+    evalBash("ast-grep run -p 'a' a.py", "soft", fullTools).decision === "allow",
+    "soft W204 good",
+  );
+  assert(
+    evalBash("sed -i 's/a/b/' a.py # cm-allow[W204]: verif", "soft", fullTools).decision ===
+      "allow",
+    "soft W204 exempt",
+  );
+  checks += 10;
+
+  // 3. strict mode: cm.priority is MUST, exempt=[], no cm-allow in rule, real hook denies cm-allow
+  const strictRows = parseSectionRows(
+    buildGateSectionJsonl({
+      hasPty: false,
+      hasRo: true,
+      toolGate: "strict",
+      availableTools: fullTools,
+    }),
+  );
+  assert(!strictRows.has("cm.pty") && strictRows.has("cm.ro"), "strict pty/ro gating mismatch");
+  const strictPrio = strictRows.get("cm.priority");
+  assert(
+    strictPrio !== undefined && strictPrio.level === "MUST",
+    "strict must emit MUST cm.priority",
+  );
+  assert(
+    JSON.stringify(strictPrio.exempt) === "[]" && !String(strictPrio.rule).includes("cm-allow"),
+    "strict cm.priority must omit cm-allow exemptions",
+  );
+  assertDeniedWithCode(
+    evalBash("grep -n x a.txt # cm-allow[W203]: verif", "strict", fullTools),
+    "W203",
+    "strict denies cm-allow",
+  );
+  checks += 2;
+
+  // 4. off mode & empty toolset: cm.priority omitted and legacy commands allowed
+  const offRows = parseSectionRows(
+    buildGateSectionJsonl({
+      hasPty: true,
+      hasRo: false,
+      toolGate: "off",
+      availableTools: fullTools,
+    }),
+  );
+  assert(!offRows.has("cm.priority"), "off mode must omit cm.priority");
+  assert(evalBash("grep -n x a.txt", "off", fullTools).decision === "allow", "off allows grep");
+  const emptyRows = parseSectionRows(
+    buildGateSectionJsonl({ hasPty: true, hasRo: false, toolGate: "soft", availableTools: [] }),
+  );
+  assert(!emptyRows.has("cm.priority"), "empty availableTools must omit cm.priority");
+  assert(evalBash("grep -n x a.txt", "soft", []).decision === "allow", "empty tools allows grep");
+  checks += 4;
+
+  // 5. Minus-one ablation for key modern tools: declaration drops tool AND real hook matches
+  const ablations: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+    ["ast-grep", "grep -n helper a.py", ["rg", "sd", "fd", "jq", "yq", "mlr"]],
+    ["rg", "grep -n alpha a.txt", ["ast-grep", "sd", "fd", "jq", "yq", "mlr"]],
+    ["sd", "sed -i 's/a/b/g' a.txt", ["ast-grep", "rg", "fd", "jq", "yq", "mlr"]],
+    ["fd", "find . -name '*.py'", ["ast-grep", "rg", "sd", "jq", "yq", "mlr"]],
+    ["jq", "grep k a.json", ["ast-grep", "sd", "fd", "yq", "mlr"]],
+    ["yq", "grep k a.yaml", ["ast-grep", "sd", "fd", "jq", "mlr"]],
+    ["mlr", "cut -d, -f1 a.csv", ["ast-grep", "rg", "sd", "fd", "jq", "yq"]],
+  ];
+  for (const [removed, legacyCmd, remaining] of ablations) {
+    const abRows = parseSectionRows(
+      buildGateSectionJsonl({
+        hasPty: true,
+        hasRo: false,
+        toolGate: "soft",
+        availableTools: remaining,
+      }),
+    );
+    const abPrio = abRows.get("cm.priority");
+    assert(abPrio !== undefined, `ablation(${removed}) unexpectedly dropped cm.priority`);
+    const abTools = abPrio.tools as string[];
+    assert(
+      !abTools.includes(removed) && !String(abPrio.rule).includes(`${removed} `),
+      `ablation(${removed}) leaked in cm.priority: ${JSON.stringify(abPrio)}`,
+    );
+    if (removed !== "ast-grep") {
+      assert(
+        evalBash(legacyCmd, "soft", remaining).decision === "allow",
+        `ablation(${removed}) real hook still blocked '${legacyCmd}'`,
+      );
+    } else {
+      assertDeniedWithCode(
+        evalBash(legacyCmd, "soft", remaining),
+        "W203",
+        `ablation(ast-grep) falls back to rg`,
+      );
+    }
+    checks++;
+  }
+
+  return checks;
+}

@@ -1,6 +1,4 @@
-import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { type DebuggerSnapshot, EMPTY_DEBUGGER_SNAPSHOT } from "./diff-debugger.ts";
 import { encodeKeySequence } from "./keys.ts";
 import type { ResolvedProfile } from "./profiles.ts";
 import {
@@ -9,42 +7,41 @@ import {
   type LogResponse,
   type ScreenResponse,
   type SessionMode,
-  type SessionState,
   type SessionSummary,
+  type StepExecOptions,
   type StepResponse,
 } from "./protocol.ts";
 import { detectAltScreen } from "./sanitize.ts";
 import {
   buildScreenPayload,
-  buildStreamStepResponse,
-  executeStreamDeltaStep,
-  executeTuiRenderStep,
-  renderReproScript,
-  sliceLogLines,
-  terminateProcessTree,
   type WaitDeltaResult,
   waitForProfileDelta,
 } from "./session-helpers.ts";
-import { createTuiDiffState, type TuiDiffState } from "./tui-diff.ts";
+import {
+  AsyncLogWriter,
+  buildSessionSummary,
+  compilePromptRegex,
+  hasVt100ActivationSeq,
+  omitExpectStepOpts,
+  type PtySessionOptions,
+  parseBatchCommands,
+  renderReproScript,
+  runBatchedCommands,
+  SlidingStreamBuffer,
+  sliceLogLines,
+  spawnPtyProcess,
+  terminateProcessTree,
+} from "./session-io.ts";
+import {
+  createSessionStepMutable,
+  finalizeStreamStep,
+  finishSessionWaitStep,
+  runStreamDeltaAndMutate,
+  type SessionStepEnv,
+} from "./session-steps.ts";
 import { Vt100Screen } from "./vt100.ts";
 
-export interface PtySessionOptions {
-  readonly id: string;
-  readonly profile: ResolvedProfile;
-  readonly rawArgv: readonly string[];
-  readonly cwd: string;
-  readonly logDir: string;
-}
-
-export interface StepExecOptions {
-  readonly expect?: string;
-  readonly timeoutMs?: number;
-  readonly idleMs?: number;
-  readonly maxLines?: number;
-  readonly maxBytes?: number;
-  readonly full?: boolean;
-  readonly focusPane?: number;
-}
+export type { PtySessionOptions, StepExecOptions };
 
 export class PtySession {
   readonly id: string;
@@ -56,22 +53,26 @@ export class PtySession {
 
   private readonly terminal: Bun.Terminal;
   private readonly proc: Bun.Subprocess<"ignore", "pipe", "pipe"> | Bun.Subprocess;
-  private readonly decoder = new TextDecoder("utf-8", { fatal: false });
   private readonly dataWaiters = new Set<() => void>();
+  private readonly activeWaitCursors = new Set<number>();
   private readonly logLines: string[] = [];
   private readonly history: string[] = [];
-  private readonly vt100 = new Vt100Screen(120, 36);
+  private readonly streamBuf = new SlidingStreamBuffer();
+  private readonly logWriter: AsyncLogWriter;
+  private readonly writeLogChunk = (text: string): void => {
+    this.logWriter.write(text);
+  };
+  private readonly compiledPrompt: RegExp | null;
+  private vt100: Vt100Screen | null = null;
+  private cols = 120;
+  private rows = 36;
 
-  private rawStream = "";
   private readCursor = 0;
-  private seq = 0;
-  private state: SessionState = "running";
   private mode: SessionMode = "stream";
   private ptyEof = false;
   private exitCode: number | null = null;
   private lastActivityAt: string;
-  private debuggerSnapshot: DebuggerSnapshot = EMPTY_DEBUGGER_SNAPSHOT;
-  private tuiState: TuiDiffState = createTuiDiffState();
+  private readonly mutable = createSessionStepMutable();
 
   constructor(opts: PtySessionOptions) {
     this.id = opts.id;
@@ -79,54 +80,72 @@ export class PtySession {
     this.rawArgv = opts.rawArgv;
     this.cwd = opts.cwd;
     this.logPath = path.join(opts.logDir, `${opts.id}.log`);
+    this.logWriter = new AsyncLogWriter(this.logPath);
+    this.compiledPrompt = compilePromptRegex(opts.profile.promptRegex);
     this.createdAt = new Date().toISOString();
     this.lastActivityAt = this.createdAt;
     if (opts.profile.isTui === true) {
       this.mode = "alt-screen";
-      this.state = "alt-screen";
+      this.mutable.state = "alt-screen";
+      this.vt100 = new Vt100Screen(this.cols, this.rows);
     }
-    writeFileSync(this.logPath, "", "utf8");
-
-    this.terminal = new Bun.Terminal({
-      cols: 120,
-      rows: 36,
-      name: opts.profile.env.TERM ?? "xterm-256color",
-      data: (_term, chunk) => {
-        this.onChunk(this.decoder.decode(chunk, { stream: true }));
-      },
-      exit: () => {
-        const tail = this.decoder.decode();
-        if (tail.length > 0) this.onChunk(tail);
+    const child = spawnPtyProcess({
+      argv: opts.profile.argv,
+      cwd: opts.cwd,
+      env: opts.profile.env,
+      logPath: this.logPath,
+      onChunk: (text) => this.onChunk(text),
+      onEof: () => {
         this.ptyEof = true;
         this.notifyWaiters();
       },
+      onExited: (code) => {
+        this.exitCode = code;
+        this.mutable.state = "exited";
+        this.notifyWaiters();
+      },
     });
+    this.terminal = child.terminal;
+    this.proc = child.proc;
+  }
 
-    this.proc = Bun.spawn([...opts.profile.argv], {
-      terminal: this.terminal,
-      detached: true,
-      cwd: opts.cwd,
-      env: { ...process.env, ...opts.profile.env },
-    });
+  private ensureVt100(): Vt100Screen {
+    if (this.vt100 === null) {
+      this.vt100 = new Vt100Screen(this.cols, this.rows);
+      const retained = this.streamBuf.sliceFrom(0);
+      if (retained.length > 0) {
+        this.vt100.write(retained);
+      }
+    }
+    return this.vt100;
+  }
 
-    void this.proc.exited.then((code) => {
-      this.exitCode = code;
-      this.state = "exited";
-      this.notifyWaiters();
-    });
+  private consumeSlice(startCursor: number): string {
+    const slice = this.streamBuf.sliceFrom(startCursor);
+    this.readCursor = this.streamBuf.getCursor();
+    let minCursor = this.readCursor;
+    for (const c of this.activeWaitCursors) {
+      if (c < minCursor) minCursor = c;
+    }
+    this.streamBuf.compact(minCursor);
+    return slice;
   }
 
   private onChunk(text: string): void {
-    this.rawStream += text;
-    this.vt100.write(text);
+    this.streamBuf.append(text);
     this.lastActivityAt = new Date().toISOString();
     const alt = detectAltScreen(text);
-    if (alt.entered || this.vt100.isTuiActive() || this.profile.isTui === true) {
+    if (this.vt100 !== null) {
+      this.vt100.write(text);
+    } else if (alt.entered || hasVt100ActivationSeq(text)) {
+      this.ensureVt100();
+    }
+    if (alt.entered || this.vt100?.isTuiActive() === true || this.profile.isTui === true) {
       this.mode = "alt-screen";
-      if (this.exitCode === null) this.state = "alt-screen";
+      if (this.exitCode === null) this.mutable.state = "alt-screen";
     } else if (alt.exited) {
       this.mode = "stream";
-      if (this.state === "alt-screen") this.state = "ready";
+      if (this.mutable.state === "alt-screen") this.mutable.state = "ready";
     }
     this.notifyWaiters();
   }
@@ -135,7 +154,7 @@ export class PtySession {
     for (const fn of this.dataWaiters) fn();
   }
 
-  private waitDelta(
+  private async waitDelta(
     startCursor: number,
     opts: {
       readonly expect?: string;
@@ -143,83 +162,45 @@ export class PtySession {
       readonly timeoutMs: number;
       readonly idleMs: number;
       readonly requireInitialByte: boolean;
+      readonly isActionDriven?: boolean;
+      readonly noOpSilenceMs?: number;
     },
   ): Promise<WaitDeltaResult> {
-    return waitForProfileDelta(
-      {
-        getSlice: (cursor) => this.rawStream.slice(cursor),
-        isEof: () => this.ptyEof,
-        getExitCode: () => this.exitCode,
-        getMode: () => this.mode,
-        getSyncEndCount: () => this.vt100.getSyncEndCount(),
-        hasGridContent: () => this.vt100.hasVisibleContent(),
-        addWaiter: (fn) => this.dataWaiters.add(fn),
-        removeWaiter: (fn) => this.dataWaiters.delete(fn),
-      },
-      startCursor,
-      this.profile,
-      opts,
-    );
+    this.activeWaitCursors.add(startCursor);
+    try {
+      return await waitForProfileDelta(
+        {
+          getSlice: (cursor) => this.streamBuf.sliceFrom(cursor),
+          isEof: () => this.ptyEof,
+          getExitCode: () => this.exitCode,
+          getMode: () => this.mode,
+          getSyncEndCount: () => this.vt100?.getSyncEndCount() ?? 0,
+          hasGridContent: () => this.vt100?.hasVisibleContent() ?? true,
+          addWaiter: (fn) => this.dataWaiters.add(fn),
+          removeWaiter: (fn) => this.dataWaiters.delete(fn),
+        },
+        startCursor,
+        this.profile,
+        opts,
+      );
+    } finally {
+      this.activeWaitCursors.delete(startCursor);
+    }
   }
 
-  private processAndLogDelta(
-    rawSlice: string,
-    timedOut: boolean,
-    opts: {
-      readonly stripEcho?: string;
-      readonly full: boolean;
-      readonly stripLinePatterns?: readonly RegExp[];
-    },
-  ): { readonly lines: readonly string[]; readonly startLineNumber: number } {
-    const res = executeStreamDeltaStep({
+  private stepEnv(): SessionStepEnv {
+    return {
       id: this.id,
       profile: this.profile.name,
-      seq: this.seq,
       mode: this.mode,
       diffDebugger: this.profile.diffDebugger,
-      prevDebuggerSnapshot: this.debuggerSnapshot,
       exitCode: this.exitCode,
       ptyEof: this.ptyEof,
-      rawSlice,
-      timedOut,
       logLines: this.logLines,
-      logPath: this.logPath,
-      promptRegex: this.profile.promptRegex,
-      full: opts.full,
-      ...(opts.stripEcho !== undefined ? { stripEcho: opts.stripEcho } : {}),
-      ...(opts.stripLinePatterns !== undefined
-        ? { stripLinePatterns: opts.stripLinePatterns }
-        : {}),
-    });
-    this.debuggerSnapshot = res.nextDebuggerSnapshot;
-    this.state = res.nextState;
-    return { lines: res.lines, startLineNumber: res.startLineNumber };
-  }
-
-  private finalizeStep(
-    lines: readonly string[],
-    startLineNumber: number,
-    startedAtMs: number,
-    timedOut: boolean,
-    maxLines: number,
-    maxBytes: number,
-  ): StepResponse {
-    this.seq++;
-    return buildStreamStepResponse({
-      id: this.id,
-      profile: this.profile.name,
-      seq: this.seq,
-      state: this.state,
-      mode: this.mode,
-      exitCode: this.exitCode,
-      lines,
-      startLineNumber,
-      totalLogLines: this.logLines.length,
-      startedAtMs,
-      timedOut,
-      maxLines,
-      maxBytes,
-    });
+      writeLog: this.writeLogChunk,
+      promptRegex: this.compiledPrompt,
+      mutable: this.mutable,
+    };
   }
 
   private finishWaitStep(
@@ -230,63 +211,73 @@ export class PtySession {
     opts: StepExecOptions,
     extra?: { readonly stripLinePatterns?: readonly RegExp[] },
   ): StepResponse {
-    const maxLines = opts.maxLines ?? DEFAULT_MAX_LINES;
-    const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
-    if (this.mode === "alt-screen") {
-      this.seq++;
-      const res = executeTuiRenderStep({
-        id: this.id,
-        profile: this.profile.name,
-        seq: this.seq,
-        mode: this.mode,
-        exitCode: this.exitCode,
-        ptyEof: this.ptyEof,
-        startedAtMs,
-        timedOut,
-        snap: this.vt100.snapshot(),
-        prevTuiState: this.tuiState,
-        logLines: this.logLines,
-        logPath: this.logPath,
-        isActionDriven,
-        full: opts.full === true,
-        ...(opts.focusPane !== undefined ? { focusPane: opts.focusPane } : {}),
-        maxLines,
-      });
-      this.tuiState = res.nextTuiState;
-      this.state = res.nextState;
-      return res.step;
-    }
-    const delta = this.processAndLogDelta(slice, timedOut, {
-      full: opts.full === true,
+    return finishSessionWaitStep(this.stepEnv(), {
+      startedAtMs,
+      slice,
+      timedOut,
+      isActionDriven,
+      opts,
+      getSnap: () => this.ensureVt100().snapshot(),
       ...(extra?.stripLinePatterns !== undefined
         ? { stripLinePatterns: extra.stripLinePatterns }
         : {}),
     });
-    return this.finalizeStep(
-      delta.lines,
-      delta.startLineNumber,
-      startedAtMs,
-      timedOut,
-      maxLines,
-      maxBytes,
+  }
+
+  isExited(): boolean {
+    return this.exitCode !== null || this.ptyEof;
+  }
+
+  getExitCode(): number | null {
+    return this.exitCode;
+  }
+
+  private async awaitAndFinish(
+    startedAt: number,
+    startCursor: number,
+    waitOpts: {
+      readonly expect?: string;
+      readonly promptOverride?: RegExp | null;
+      readonly timeoutMs: number;
+      readonly idleMs: number;
+      readonly requireInitialByte: boolean;
+      readonly isActionDriven?: boolean;
+      readonly noOpSilenceMs?: number;
+    },
+    stepOpts: StepExecOptions,
+    isActionDriven: boolean,
+    extra?: { readonly stripLinePatterns?: readonly RegExp[] },
+  ): Promise<StepResponse> {
+    const waitRes = await this.waitDelta(startCursor, waitOpts);
+    return this.finishWaitStep(
+      startedAt,
+      this.consumeSlice(startCursor),
+      waitRes.timedOut,
+      isActionDriven,
+      stepOpts,
+      extra,
     );
   }
 
   async waitReady(opts: StepExecOptions = {}): Promise<StepResponse> {
     const startedAt = Date.now();
-    const waitRes = await this.waitDelta(0, {
-      ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
-      timeoutMs: opts.timeoutMs ?? this.profile.defaultOpenTimeoutMs,
-      idleMs: opts.idleMs ?? this.profile.idleSettleMs,
-      requireInitialByte: true,
-    });
-    const slice = this.rawStream.slice(0);
-    this.readCursor = this.rawStream.length;
     const stripOpts =
       this.profile.initStripPatterns !== undefined
         ? { stripLinePatterns: this.profile.initStripPatterns }
         : undefined;
-    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, false, opts, stripOpts);
+    return this.awaitAndFinish(
+      startedAt,
+      0,
+      {
+        ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
+        timeoutMs: opts.timeoutMs ?? this.profile.defaultOpenTimeoutMs,
+        idleMs: opts.idleMs ?? this.profile.idleSettleMs,
+        requireInitialByte: true,
+      },
+      opts,
+      false,
+      stripOpts,
+    );
   }
 
   private async runSingleCommand(
@@ -297,9 +288,9 @@ export class PtySession {
     readonly startLineNumber: number;
     readonly timedOut: boolean;
   }> {
-    const startCursor = this.rawStream.length;
+    const startCursor = this.streamBuf.getCursor();
     this.history.push(cleanCmd);
-    this.state = "running";
+    this.mutable.state = "running";
     this.terminal.write(`${cleanCmd}\n`);
     const waitRes = await this.waitDelta(startCursor, {
       ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
@@ -307,9 +298,8 @@ export class PtySession {
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: true,
     });
-    const slice = this.rawStream.slice(startCursor);
-    this.readCursor = this.rawStream.length;
-    const delta = this.processAndLogDelta(slice, waitRes.timedOut, {
+    const slice = this.consumeSlice(startCursor);
+    const delta = runStreamDeltaAndMutate(this.stepEnv(), slice, waitRes.timedOut, {
       stripEcho: cleanCmd,
       full: opts.full === true,
     });
@@ -320,29 +310,32 @@ export class PtySession {
     const startedAt = Date.now();
     const maxLines = opts.maxLines ?? DEFAULT_MAX_LINES;
     const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
-    const batchCmds = command
-      .split(/\r?\n/)
-      .map((l) => l.trimEnd())
-      .filter((l) => l.length > 0);
+    const batchCmds = parseBatchCommands(command);
 
     if (batchCmds.length <= 1) {
       const singleCmd = batchCmds[0] ?? command.replace(/\r?\n$/, "");
       if (this.mode === "alt-screen") {
-        const startCursor = this.rawStream.length;
+        const startCursor = this.streamBuf.getCursor();
         this.history.push(singleCmd);
         this.terminal.write(`${singleCmd}\n`);
-        const waitRes = await this.waitDelta(startCursor, {
-          promptOverride: null,
-          timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
-          idleMs: opts.idleMs ?? this.profile.idleSettleMs,
-          requireInitialByte: true,
-        });
-        const slice = this.rawStream.slice(startCursor);
-        this.readCursor = this.rawStream.length;
-        return this.finishWaitStep(startedAt, slice, waitRes.timedOut, true, opts);
+        return this.awaitAndFinish(
+          startedAt,
+          startCursor,
+          {
+            promptOverride: null,
+            timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
+            idleMs: opts.idleMs ?? this.profile.idleSettleMs,
+            requireInitialByte: true,
+            isActionDriven: true,
+            ...(opts.timeoutMs === undefined ? { noOpSilenceMs: 280 } : {}),
+          },
+          opts,
+          true,
+        );
       }
       const res = await this.runSingleCommand(singleCmd, opts);
-      return this.finalizeStep(
+      return finalizeStreamStep(
+        this.stepEnv(),
         res.lines,
         res.startLineNumber,
         startedAt,
@@ -352,26 +345,19 @@ export class PtySession {
       );
     }
 
-    const combinedLines: string[] = [];
-    let firstLineNum = this.logLines.length + 1;
-    let anyTimedOut = false;
-    for (let idx = 0; idx < batchCmds.length; idx++) {
-      const cmd = batchCmds[idx] ?? "";
-      const res = await this.runSingleCommand(cmd, opts);
-      if (idx === 0) firstLineNum = res.startLineNumber;
-      combinedLines.push(`>>> ${cmd}`);
-      if (res.lines.length > 0) combinedLines.push(...res.lines);
-      if (res.timedOut) {
-        anyTimedOut = true;
-        break;
-      }
-      if (this.state === "exited" || this.state === "alt-screen") break;
-    }
-    return this.finalizeStep(
-      combinedLines,
-      firstLineNum,
+    const batchIntermediateOpts = omitExpectStepOpts(opts);
+    const batch = await runBatchedCommands(
+      batchCmds,
+      this.logLines.length + 1,
+      (cmd, isLast) => this.runSingleCommand(cmd, isLast ? opts : batchIntermediateOpts),
+      () => this.mutable.state === "exited" || this.mutable.state === "alt-screen",
+    );
+    return finalizeStreamStep(
+      this.stepEnv(),
+      batch.lines,
+      batch.startLineNumber,
       startedAt,
-      anyTimedOut,
+      batch.timedOut,
       maxLines,
       maxBytes,
     );
@@ -382,7 +368,17 @@ export class PtySession {
     const startCursor = this.readCursor;
     const waitMs = opts.timeoutMs ?? 300;
     const idleMs = opts.idleMs ?? Math.min(this.profile.idleSettleMs, waitMs);
-    if (this.rawStream.length === startCursor && !this.ptyEof && this.exitCode === null) {
+    const alreadyAtPrompt =
+      this.mode === "stream" &&
+      this.mutable.state === "ready" &&
+      this.compiledPrompt !== null &&
+      opts.expect === undefined;
+    if (
+      !alreadyAtPrompt &&
+      this.streamBuf.getCursor() === startCursor &&
+      !this.ptyEof &&
+      this.exitCode === null
+    ) {
       await this.waitDelta(startCursor, {
         ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
         timeoutMs: waitMs,
@@ -390,26 +386,31 @@ export class PtySession {
         requireInitialByte: false,
       });
     }
-    const slice = this.rawStream.slice(startCursor);
-    this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, false, false, opts);
+    return this.finishWaitStep(startedAt, this.consumeSlice(startCursor), false, false, opts);
   }
 
   async sendKeys(keys: readonly string[], opts: StepExecOptions = {}): Promise<StepResponse> {
     const startedAt = Date.now();
-    const startCursor = this.rawStream.length;
+    const startCursor = this.streamBuf.getCursor();
     this.history.push(`# key ${keys.join(" ")}`);
-    this.terminal.write(encodeKeySequence(keys, this.vt100.isAppCursorKeys()));
-    const promptRegex = this.mode === "alt-screen" ? null : this.profile.promptRegex;
-    const waitRes = await this.waitDelta(startCursor, {
-      promptOverride: promptRegex,
-      timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
-      idleMs: opts.idleMs ?? this.profile.idleSettleMs,
-      requireInitialByte: true,
-    });
-    const slice = this.rawStream.slice(startCursor);
-    this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, true, opts);
+    this.terminal.write(encodeKeySequence(keys, this.vt100?.isAppCursorKeys() ?? false));
+    const promptRegex = this.mode === "alt-screen" ? null : this.compiledPrompt;
+    return this.awaitAndFinish(
+      startedAt,
+      startCursor,
+      {
+        promptOverride: promptRegex,
+        timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
+        idleMs: opts.idleMs ?? this.profile.idleSettleMs,
+        requireInitialByte: true,
+        isActionDriven: true,
+        ...(this.mode === "alt-screen" && opts.timeoutMs === undefined
+          ? { noOpSilenceMs: 280 }
+          : {}),
+      },
+      opts,
+      true,
+    );
   }
 
   getScreen(
@@ -421,14 +422,16 @@ export class PtySession {
       readonly rawGrid?: boolean;
     } = {},
   ): ScreenResponse {
-    return buildScreenPayload(this.id, this.mode, this.vt100.snapshot(), opts);
+    return buildScreenPayload(this.id, this.mode, this.ensureVt100().snapshot(), opts);
   }
 
   resize(cols: number, rows: number): void {
     const c = Math.max(20, cols);
     const r = Math.max(10, rows);
+    this.cols = c;
+    this.rows = r;
     if (!this.terminal.closed) this.terminal.resize(c, r);
-    this.vt100.resize(c, r);
+    this.vt100?.resize(c, r);
   }
 
   async interrupt(
@@ -441,17 +444,17 @@ export class PtySession {
     } catch (err) {
       this.logLines.push(`[interrupt-warn] ${err instanceof Error ? err.message : String(err)}`);
     }
-    const waitRes = await this.waitDelta(startCursor, {
-      timeoutMs: opts.timeoutMs ?? 4000,
-      idleMs: opts.idleMs ?? this.profile.idleSettleMs,
-      requireInitialByte: false,
-    });
-    const slice = this.rawStream.slice(startCursor);
-    this.readCursor = this.rawStream.length;
-    return this.finishWaitStep(startedAt, slice, waitRes.timedOut, true, {
-      maxLines: DEFAULT_MAX_LINES,
-      maxBytes: DEFAULT_MAX_BYTES,
-    });
+    return this.awaitAndFinish(
+      startedAt,
+      startCursor,
+      {
+        timeoutMs: opts.timeoutMs ?? 4000,
+        idleMs: opts.idleMs ?? this.profile.idleSettleMs,
+        requireInitialByte: false,
+      },
+      { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES },
+      true,
+    );
   }
 
   readLog(opts: {
@@ -467,21 +470,21 @@ export class PtySession {
   }
 
   summary(): SessionSummary {
-    return {
+    return buildSessionSummary({
       id: this.id,
       profile: this.profile.name,
-      state: this.state,
+      state: this.mutable.state,
       mode: this.mode,
-      seq: this.seq,
+      seq: this.mutable.seq,
       pid: this.proc.pid,
       cwd: this.cwd,
-      command: this.rawArgv,
+      rawArgv: this.rawArgv,
       logPath: this.logPath,
       totalLines: this.logLines.length,
       exitCode: this.exitCode,
       createdAt: this.createdAt,
       lastActivityAt: this.lastActivityAt,
-    };
+    });
   }
 
   async close(): Promise<void> {
@@ -489,5 +492,6 @@ export class PtySession {
       await terminateProcessTree(this.proc, (msg) => this.logLines.push(msg));
     }
     if (!this.terminal.closed) this.terminal.close();
+    await this.logWriter.flush();
   }
 }

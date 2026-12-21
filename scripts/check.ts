@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const ROOT_DIR = path.resolve(import.meta.dir, "..");
@@ -6,6 +7,7 @@ const ROOT_DIR = path.resolve(import.meta.dir, "..");
 interface StepSpec {
   readonly label: string;
   readonly argv: readonly string[];
+  readonly cwd?: string;
   readonly capture?: boolean;
 }
 
@@ -16,7 +18,7 @@ function runCommand(spec: StepSpec): {
 } {
   process.stdout.write(`[check] ${spec.label}\n`);
   const res = Bun.spawnSync([...spec.argv], {
-    cwd: ROOT_DIR,
+    cwd: spec.cwd ?? ROOT_DIR,
     stdin: "ignore",
     stdout: spec.capture ? "pipe" : "inherit",
     stderr: spec.capture ? "pipe" : "inherit",
@@ -72,18 +74,42 @@ function main(): number {
 
   const runStagedGitleaks = args.has("--staged");
   const skipActionlint = args.has("--skip-actionlint");
+  const outsideDir =
+    process.env.TMPDIR && existsSync(process.env.TMPDIR) ? process.env.TMPDIR : os.tmpdir();
 
   const steps: readonly StepSpec[] = [
     { label: "typecheck (tsc --noEmit)", argv: ["bun", "run", "typecheck"] },
     { label: "format & lint (biome check src test scripts)", argv: ["bun", "run", "lint:biome"] },
+    {
+      label: "format & lint Pi extension (biome check integrations/pi/codemode/extensions)",
+      argv: ["bunx", "biome", "check", "integrations/pi/codemode/extensions"],
+    },
     { label: "build binaries (dist/cm + dist/cm-pty)", argv: ["bun", "run", "build"] },
     { label: "cm --selftest", argv: [path.join(ROOT_DIR, "dist/cm"), "--selftest"] },
+    {
+      label: "cm --selftest (outside repo)",
+      argv: [path.join(ROOT_DIR, "dist/cm"), "--selftest"],
+      cwd: outsideDir,
+    },
     { label: "cm-pty --selftest", argv: [path.join(ROOT_DIR, "dist/cm-pty"), "--selftest"] },
     {
       label: "self-host strict lint (cm lint src test scripts --strict)",
       argv: [path.join(ROOT_DIR, "dist/cm"), "lint", "src", "test", "scripts", "--strict"],
     },
+    {
+      label: "Pi extension strict lint (cm lint integrations/pi/codemode/extensions --strict)",
+      argv: [
+        path.join(ROOT_DIR, "dist/cm"),
+        "lint",
+        "integrations/pi/codemode/extensions",
+        "--strict",
+      ],
+    },
     { label: "unit & integration tests (bun test)", argv: ["bun", "test"] },
+    {
+      label: "declaration & fix verbatim parity (bun run scripts/verify-declarations.ts)",
+      argv: ["bun", "run", "scripts/verify-declarations.ts"],
+    },
   ];
 
   for (const step of steps) {

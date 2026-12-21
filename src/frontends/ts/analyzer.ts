@@ -7,6 +7,7 @@ import {
 } from "../../core/diagnostic.ts";
 import {
   containsCallTo,
+  extractPathArg,
   extractShellCommandArg,
   getCallCalleeName,
   getNumericLiteralValue,
@@ -23,7 +24,9 @@ export interface TsAnalyzeOptions {
   readonly mode: "file" | "codemode";
   readonly maxFileLines: number;
   readonly forbidShell: boolean;
+  readonly allowDynamicShell?: boolean;
   readonly checkEmbeddedCommand?: (command: string, span: SourceSpan) => readonly Diagnostic[];
+  readonly checkEmbeddedPathWrite?: (filePath: string, span: SourceSpan) => readonly Diagnostic[];
 }
 
 const SHELL_CALL_NAMES = new Set([
@@ -99,6 +102,15 @@ function extractSingleCallFromFunction(
   return null;
 }
 
+function isToolsPathWriteCallee(calleeExpr: ts.Expression): boolean {
+  const inner = unwrapParens(calleeExpr);
+  if (!ts.isPropertyAccessExpression(inner)) return false;
+  const owner = unwrapParens(inner.expression);
+  if (!ts.isIdentifier(owner) || owner.text !== "tools") return false;
+  const method = inner.name.text;
+  return method === "write" || method === "edit";
+}
+
 function isAbortOnlyTimeoutCallback(expr: ts.Expression | undefined): boolean {
   if (expr === undefined) return false;
   const cb = unwrapParens(expr);
@@ -109,7 +121,16 @@ function isAbortOnlyTimeoutCallback(expr: ts.Expression | undefined): boolean {
 }
 
 export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnostic[] {
-  const { filePath, code, mode, maxFileLines, forbidShell, checkEmbeddedCommand } = options;
+  const {
+    filePath,
+    code,
+    mode,
+    maxFileLines,
+    forbidShell,
+    allowDynamicShell = false,
+    checkEmbeddedCommand,
+    checkEmbeddedPathWrite,
+  } = options;
   const sf = ts.createSourceFile(
     filePath,
     code,
@@ -163,6 +184,9 @@ export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnosti
       if (checkEmbeddedCommand !== undefined) {
         diagnostics.push(...checkEmbeddedCommand(staticCmd, span));
       }
+      return;
+    }
+    if (allowDynamicShell) {
       return;
     }
     diagnostics.push({
@@ -230,6 +254,12 @@ export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnosti
     if (isShellCalleeExpression(node.expression)) {
       const cmdArg = extractShellCommandArg(node.arguments[0]);
       reportShellEscape(node, cmdArg, node.getText(sf));
+    } else if (checkEmbeddedPathWrite !== undefined && isToolsPathWriteCallee(node.expression)) {
+      const pathArg = extractPathArg(node.arguments[0]);
+      const staticPath = pathArg !== undefined ? isStaticString(pathArg) : null;
+      if (staticPath !== null && staticPath.trim().length > 0) {
+        diagnostics.push(...checkEmbeddedPathWrite(staticPath, nodeToSpan(sf, node)));
+      }
     } else if (
       name === "Bun.spawn" ||
       name === "Bun.spawnSync" ||
@@ -344,7 +374,7 @@ export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnosti
           if (checkEmbeddedCommand !== undefined) {
             diagnostics.push(...checkEmbeddedCommand(node.template.text, span));
           }
-        } else {
+        } else if (!allowDynamicShell) {
           diagnostics.push({
             code: "E104",
             severity: "error",

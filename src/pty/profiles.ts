@@ -103,7 +103,79 @@ export function resolveExpectRegex(
   return custom;
 }
 
+const CONTAINER_EXEC_BINS = new Set(["docker", "podman", "nerdctl"]);
+const EXEC_VALUE_FLAGS = new Set([
+  "-u",
+  "--user",
+  "-w",
+  "--workdir",
+  "-e",
+  "--env",
+  "--env-file",
+  "--detach-keys",
+]);
+
+export interface ContainerExecParts {
+  readonly execHead: readonly string[];
+  readonly container: string;
+  readonly innerArgv: readonly string[];
+}
+
+export function splitContainerExecWrapper(rawArgv: readonly string[]): ContainerExecParts | null {
+  const binBase = path.basename(rawArgv[0] ?? "").toLowerCase();
+  if (!CONTAINER_EXEC_BINS.has(binBase) || rawArgv[1] !== "exec") {
+    return null;
+  }
+  let i = 2;
+  while (i < rawArgv.length) {
+    const tok = rawArgv[i] ?? "";
+    if (tok === "--") {
+      i++;
+      break;
+    }
+    if (EXEC_VALUE_FLAGS.has(tok)) {
+      i += 2;
+      continue;
+    }
+    if (tok.startsWith("-")) {
+      i++;
+      continue;
+    }
+    break;
+  }
+  const container = rawArgv[i];
+  const innerArgv = rawArgv.slice(i + 1);
+  if (container === undefined || container.length === 0 || innerArgv.length === 0) {
+    return null;
+  }
+  return {
+    execHead: rawArgv.slice(0, i),
+    container,
+    innerArgv,
+  };
+}
+
 export function resolveProfile(
+  requested: ProfileName,
+  rawArgv: readonly string[],
+  opts: ProfileResolveOptions = {},
+): ResolvedProfile {
+  const wrapped = splitContainerExecWrapper(rawArgv);
+  if (wrapped !== null) {
+    const inner = resolveDirectProfile(requested, wrapped.innerArgv, opts);
+    const envFlags: string[] = [];
+    for (const [key, val] of Object.entries(inner.env)) {
+      envFlags.push("-e", `${key}=${val}`);
+    }
+    return {
+      ...inner,
+      argv: [...wrapped.execHead, ...envFlags, wrapped.container, ...inner.argv],
+    };
+  }
+  return resolveDirectProfile(requested, rawArgv, opts);
+}
+
+function resolveDirectProfile(
   requested: ProfileName,
   rawArgv: readonly string[],
   opts: ProfileResolveOptions = {},

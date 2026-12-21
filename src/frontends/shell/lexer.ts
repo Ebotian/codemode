@@ -1,5 +1,5 @@
 import type { SourceSpan } from "../../core/diagnostic.ts";
-import type { ParseIssue, RedirectOp, Word } from "./ast.ts";
+import type { ParseIssue, RedirectOp, ShellComment, Word } from "./ast.ts";
 import {
   advance,
   atEof,
@@ -29,6 +29,7 @@ export type Token =
 export interface LexResult {
   readonly tokens: readonly Token[];
   readonly issues: readonly ParseIssue[];
+  readonly comments: readonly ShellComment[];
 }
 
 interface ExpectDelimiter {
@@ -248,5 +249,5 @@ export function lexShell(input: string, sourceName = "bash"): LexResult {
   }
 
   if (c.pendingHeredocs.length > 0) consumePendingHeredocs(c);
-  return { tokens, issues: c.issues };
+  return { tokens, issues: c.issues, comments: c.comments };
 }

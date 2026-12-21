@@ -3,6 +3,7 @@ import path from "node:path";
 import { CM_PRIME_CARD, HELP_TEXT, parseCliArgs } from "./cli/args.ts";
 import { renderExplainAll, renderExplainCode } from "./cli/explain.ts";
 import { runAgyHook } from "./cli/hook-agy.ts";
+import { runPiHook, runPiHookServer } from "./cli/hook-pi.ts";
 import { runSelftest } from "./cli/selftest.ts";
 import { evaluateAudit, renderAuditAscii } from "./core/audit.ts";
 import { loadConfig } from "./core/config.ts";
@@ -89,7 +90,7 @@ function emitVerdict(verdict: Verdict, json: boolean): number {
   return verdict.ok ? 0 : 2;
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const parsed = parseCliArgs(process.argv.slice(2), process.cwd());
   if (!parsed.ok) {
     process.stderr.write(`cm: error: ${parsed.error}\n`);
@@ -120,7 +121,10 @@ function main(): number {
     return 0;
   }
   if (action.kind === "hook") {
-    return runAgyHook();
+    if (action.target === "agy") {
+      return runAgyHook();
+    }
+    return action.serve ? runPiHookServer() : runPiHook();
   }
 
   const absDir = path.resolve(action.dir);
@@ -193,11 +197,12 @@ function main(): number {
   return emitVerdict(makeVerdict(allDiags), action.json);
 }
 
-try {
-  const code = main();
-  process.exit(code);
-} catch (err) {
-  const msg = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`cm: internal error: ${msg}\n`);
-  process.exit(1);
-}
+main()
+  .then((code) => {
+    process.exit(code);
+  })
+  .catch((err) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`cm: internal error: ${msg}\n`);
+    process.exit(1);
+  });

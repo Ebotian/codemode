@@ -16,6 +16,8 @@ import {
   type SourceSpan,
   type Verdict,
 } from "./diagnostic.ts";
+import { applyShellPragmas } from "./shell-pragma.ts";
+import type { ToolAvailabilityOverride } from "./tool-probe.ts";
 
 export interface CommandEvalInput {
   readonly command: string;
@@ -23,6 +25,7 @@ export interface CommandEvalInput {
   readonly only?: DiagnosticCode;
   readonly strict?: boolean;
   readonly boundary?: BoundaryContext;
+  readonly availableTools?: ToolAvailabilityOverride;
 }
 
 export interface FileEvalInput {
@@ -40,6 +43,9 @@ export interface CodemodeEvalInput {
   readonly only?: DiagnosticCode;
   readonly strict?: boolean;
   readonly boundary?: BoundaryContext;
+  readonly availableTools?: ToolAvailabilityOverride;
+  readonly allowDynamicShell?: boolean;
+  readonly checkStaticPathWrites?: boolean;
 }
 
 export interface PathWriteEvalInput {
@@ -94,10 +100,17 @@ function evaluateCommandRaw(
   boundary: BoundaryContext,
   only: DiagnosticCode | undefined,
   sourceName: string,
+  availableTools?: ToolAvailabilityOverride,
 ): readonly Diagnostic[] {
   const unwrapped = unwrapShellScript(command, cwd, sourceName);
   const diagnostics: Diagnostic[] = [];
-  const repro = formatShellRepro(command);
+  let cachedRepro: string | undefined;
+  const getRepro = (): string => {
+    if (cachedRepro === undefined) {
+      cachedRepro = formatShellRepro(command);
+    }
+    return cachedRepro;
+  };
 
   for (const issue of unwrapped.issues) {
     diagnostics.push({
@@ -107,13 +120,21 @@ function evaluateCommandRaw(
       message: issue.message,
       snippet: issue.snippet,
       fix: "fix unmatched quotes, subshells, or heredoc delimiters",
-      repro,
+      repro: getRepro(),
     });
   }
 
-  diagnostics.push(...evaluateShellHygiene(unwrapped.commands, unwrapped.inlineScripts, command));
-  diagnostics.push(...evaluateShellToolchain(unwrapped.commands, config, command, only));
-  diagnostics.push(...evaluateShellBoundary(unwrapped.commands, boundary, command));
+  const shellDiags = applyShellPragmas(
+    [
+      ...evaluateShellHygiene(unwrapped.commands, unwrapped.inlineScripts, command),
+      ...evaluateShellToolchain(unwrapped.commands, config, command, only, availableTools),
+      ...evaluateShellBoundary(unwrapped.commands, boundary, command),
+    ],
+    unwrapped.comments,
+    command,
+    config.toolPriority.hookGate !== "strict",
+  );
+  diagnostics.push(...shellDiags);
 
   for (const script of unwrapped.inlineScripts) {
     if (script.lang !== "ts") continue;
@@ -122,13 +143,21 @@ function evaluateCommandRaw(
       code: script.code,
       config,
       checkEmbeddedCommand: (embeddedCmd, _span) =>
-        evaluateCommandRaw(embeddedCmd, script.cwd, config, boundary, only, sourceName),
+        evaluateCommandRaw(
+          embeddedCmd,
+          script.cwd,
+          config,
+          boundary,
+          only,
+          sourceName,
+          availableTools,
+        ),
     });
     for (const d of inlineDiags) {
       diagnostics.push({
         ...d,
         span: script.span,
-        repro,
+        repro: getRepro(),
       });
     }
   }
@@ -162,6 +191,7 @@ export function evaluateCommand(input: CommandEvalInput, config: CmConfig): Verd
     bRes.boundary,
     input.only,
     "bash",
+    input.availableTools,
   );
   return finalizeDiagnostics(raw, config, input.strict ?? false, input.only);
 }
@@ -202,6 +232,9 @@ export function evaluateCodemode(input: CodemodeEvalInput, config: CmConfig): Ve
     sourceName: src,
     code: input.code,
     config,
+    ...(input.allowDynamicShell !== undefined
+      ? { allowDynamicShell: input.allowDynamicShell }
+      : {}),
     checkEmbeddedCommand: (embeddedCmd, innerSpan) => {
       const diags = evaluateCommandRaw(
         embeddedCmd,
@@ -210,12 +243,32 @@ export function evaluateCodemode(input: CodemodeEvalInput, config: CmConfig): Ve
         bRes.boundary,
         input.only,
         src,
+        input.availableTools,
       );
       return diags.map((d) => ({
         ...d,
         span: innerSpan,
       }));
     },
+    ...(input.checkStaticPathWrites === true
+      ? {
+          checkEmbeddedPathWrite: (filePath, innerSpan) =>
+            evaluatePathWrite(
+              {
+                filePath,
+                cwd: input.cwd,
+                boundary: bRes.boundary,
+                ...(input.strict !== undefined ? { strict: input.strict } : {}),
+                ...(input.only !== undefined ? { only: input.only } : {}),
+                mode: config.boundary.contractEdit,
+              },
+              config,
+            ).diagnostics.map((d) => ({
+              ...d,
+              span: innerSpan,
+            })),
+        }
+      : {}),
   });
   return finalizeDiagnostics(raw, config, input.strict ?? false, input.only);
 }

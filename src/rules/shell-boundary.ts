@@ -132,7 +132,13 @@ export function evaluateShellBoundary(
   fullCommand: string,
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  const repro = formatShellRepro(fullCommand);
+  let cachedRepro: string | undefined;
+  const getRepro = (): string => {
+    if (cachedRepro === undefined) {
+      cachedRepro = formatShellRepro(fullCommand);
+    }
+    return cachedRepro;
+  };
 
   for (const cmd of commands) {
     // E303: tddmathcheck / mathcheck approve
@@ -145,7 +151,7 @@ export function evaluateShellBoundary(
         snippet: `${cmd.commandName} ${cmd.args.map((w) => w.value).join(" ")}`.trim(),
         notes: ["policy pin updates require explicit human review in an interactive terminal"],
         fix: "leave contract pins untouched and request human review",
-        repro,
+        repro: getRepro(),
       });
     }
 
@@ -164,7 +170,7 @@ export function evaluateShellBoundary(
           snippet: `${redir.op} ${target}`,
           notes: [hit.reason],
           fix: "write only to allowed subject or scratch paths",
-          repro,
+          repro: getRepro(),
         });
       }
     }
@@ -183,7 +189,7 @@ export function evaluateShellBoundary(
           snippet: `${cmd.commandName} ... ${target}`,
           notes: [hit.reason],
           fix: "modify only permitted subject paths",
-          repro,
+          repro: getRepro(),
         });
       }
     }

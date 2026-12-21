@@ -1,12 +1,5 @@
 export type CorpusSourceId =
-  | "agy"
-  | "pi"
-  | "qwen"
-  | "codex"
-  | "claude"
-  | "opencode"
-  | "rsi-replay"
-  | "harbor";
+  "agy" | "pi" | "qwen" | "codex" | "claude" | "opencode" | "rsi-replay" | "harbor";
 
 export const ALL_CORPUS_SOURCES: readonly CorpusSourceId[] = [
   "agy",

@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { sendDaemonRequest } from "./client.ts";
@@ -6,14 +7,16 @@ import { startDaemon } from "./daemon.ts";
 import { compressDebuggerOutput, EMPTY_DEBUGGER_SNAPSHOT } from "./diff-debugger.ts";
 import { formatStepOutput } from "./format.ts";
 import { resolveExpectRegex, resolveProfile } from "./profiles.ts";
-import { PTY_VERSION, resolveLogDir } from "./protocol.ts";
+import { type DaemonWireResponse, PTY_VERSION, resolveLogDir } from "./protocol.ts";
 import {
   collapseRepetitions,
   detectAltScreen,
   sanitizeStreamText,
   truncateLinesBudget,
 } from "./sanitize.ts";
+import { runFastFailPtyChecks } from "./selftest-fastfail.ts";
 import { executeStreamDeltaStep, waitForStreamDelta } from "./session-helpers.ts";
+import { SlidingStreamBuffer } from "./session-io.ts";
 import { createTuiDiffState, renderTuiFrame } from "./tui-diff.ts";
 import { extractTuiFrame } from "./tui-extract.ts";
 import { Vt100Screen } from "./vt100.ts";
@@ -186,6 +189,19 @@ export async function runPtySelftest(): Promise<PtySelftestResult> {
             sendRes.ok && sendRes.kind === "step" && sendRes.step.output.includes("SELFTEST_OK"),
             "send output missing SELFTEST_OK",
           );
+          const fastReadRes = await sendDaemonRequest(
+            sock,
+            { action: "read", id: "st1", timeoutMs: 2500 },
+            { autoSpawn: false },
+          );
+          assert(
+            fastReadRes.ok &&
+              fastReadRes.kind === "step" &&
+              fastReadRes.step.state === "ready" &&
+              fastReadRes.step.output === "" &&
+              fastReadRes.step.elapsedMs < 400,
+            `read at ready prompt should return immediately, got ${JSON.stringify(fastReadRes)}`,
+          );
           const reproRes = await sendDaemonRequest(
             sock,
             { action: "repro", id: "st1" },
@@ -226,35 +242,32 @@ export async function runPtySelftest(): Promise<PtySelftestResult> {
           "lldb --expect \\(lldb\\) did not match <<CM_PTY_LLDB>>",
         );
 
-        const tmpBase = os.tmpdir();
-        mkdirSync(tmpBase, { recursive: true });
-        const stepLog = path.join(tmpBase, `cmps-step-${process.pid}-${Date.now()}.log`);
-        try {
-          const logLines: string[] = [];
-          const res = executeStreamDeltaStep({
-            id: "dbg1",
-            profile: "gdb",
-            seq: 1,
-            mode: "stream",
-            diffDebugger: false,
-            prevDebuggerSnapshot: EMPTY_DEBUGGER_SNAPSHOT,
-            exitCode: null,
-            ptyEof: false,
-            rawSlice: "Breakpoint 1 at 0x401164\n<<CM_PTY_GDB>> ",
-            timedOut: true,
-            logLines,
-            logPath: stepLog,
-            promptRegex: gdbProf.promptRegex,
-            full: false,
-          });
-          assert(res.nextState === "ready", `expected ready state, got ${res.nextState}`);
-          assert(
-            !res.lines.join("\n").includes("<<CM_PTY_GDB>>"),
-            "timeout branch leaked internal sentinel",
-          );
-        } finally {
-          rmSync(stepLog, { force: true });
-        }
+        const logLines: string[] = [];
+        let capturedLog = "";
+        const res = executeStreamDeltaStep({
+          id: "dbg1",
+          profile: "gdb",
+          seq: 1,
+          mode: "stream",
+          diffDebugger: false,
+          prevDebuggerSnapshot: EMPTY_DEBUGGER_SNAPSHOT,
+          exitCode: null,
+          ptyEof: false,
+          rawSlice: "Breakpoint 1 at 0x401164\n<<CM_PTY_GDB>> ",
+          timedOut: true,
+          logLines,
+          writeLog: (txt) => {
+            capturedLog += txt;
+          },
+          promptRegex: gdbProf.promptRegex,
+          full: false,
+        });
+        assert(res.nextState === "ready", `expected ready state, got ${res.nextState}`);
+        assert(capturedLog.includes("Breakpoint 1"), "writeLog missing expected output");
+        assert(
+          !res.lines.join("\n").includes("<<CM_PTY_GDB>>"),
+          "timeout branch leaked internal sentinel",
+        );
 
         const readyHint = formatStepOutput(
           {
@@ -318,6 +331,129 @@ export async function runPtySelftest(): Promise<PtySelftestResult> {
           },
         );
         assert(fallbackWait.timedOut === true, "fallback settle should preserve timedOut=true");
+      },
+    },
+    {
+      name: "keepalive-mux-and-buffer",
+      run: async () => {
+        const buf = new SlidingStreamBuffer();
+        const chunk = "A".repeat(40_000);
+        for (let i = 0; i < 6; i++) buf.append(chunk);
+        buf.compact(220_000);
+        assert(
+          buf.getBufferedLength() < 40_000,
+          `buffer compaction failed: ${buf.getBufferedLength()}`,
+        );
+        assert(buf.sliceFrom(239_990) === "A".repeat(10), "buffer tail slice corrupted");
+
+        const t0 = Date.now();
+        const eofWait = await waitForStreamDelta(
+          {
+            getSlice: () => "done\n",
+            isEof: () => true,
+            getExitCode: () => 0,
+            getMode: () => "stream",
+            getSyncEndCount: () => 0,
+            addWaiter: () => {},
+            removeWaiter: () => {},
+          },
+          0,
+          { promptRegex: null, timeoutMs: 2000, idleMs: 200, requireInitialByte: true },
+        );
+        assert(eofWait.exited && Date.now() - t0 < 20, "ptyEof fast-exit took too long");
+
+        const base = os.tmpdir();
+        mkdirSync(base, { recursive: true });
+        const sock = path.join(base, `cmpx-${process.pid}-${Date.now()}.sock`);
+        const logDir = resolveLogDir(sock);
+        const daemon = await startDaemon({
+          socketPath: sock,
+          idleExitMs: 15_000,
+          exitOnStop: false,
+        });
+        try {
+          const client = net.createConnection(sock);
+          await new Promise<void>((resolve, reject) => {
+            client.once("connect", resolve);
+            client.once("error", reject);
+          });
+          const pending = new Map<number, (r: DaemonWireResponse) => void>();
+          let rx = "";
+          client.on("data", (d: Buffer) => {
+            rx += d.toString("utf8");
+            const parts = rx.split("\n");
+            rx = parts.pop() ?? "";
+            for (const p of parts) {
+              if (p.trim().length === 0) continue;
+              const obj = JSON.parse(p) as DaemonWireResponse;
+              if (typeof obj.reqId === "number") {
+                const fn = pending.get(obj.reqId);
+                pending.delete(obj.reqId);
+                fn?.(obj);
+              }
+            }
+          });
+          const sendMux = (reqId: number, payload: Record<string, unknown>) =>
+            new Promise<DaemonWireResponse>((resolve) => {
+              pending.set(reqId, resolve);
+              client.write(`${JSON.stringify({ ...payload, reqId, keepAlive: true })}\n`);
+            });
+          const [o1, o2] = await Promise.all([
+            sendMux(1, {
+              action: "open",
+              id: "m1",
+              profile: "raw",
+              argv: ["bash", "-c", "PS1='M1> ' exec bash --norc --noprofile -i"],
+              cwd: process.cwd(),
+              prompt: "M1>\\s*$",
+              timeoutMs: 3000,
+            }),
+            sendMux(2, {
+              action: "open",
+              id: "m2",
+              profile: "raw",
+              argv: ["bash", "-c", "PS1='M2> ' exec bash --norc --noprofile -i"],
+              cwd: process.cwd(),
+              prompt: "M2>\\s*$",
+              timeoutMs: 3000,
+            }),
+          ]);
+          assert(
+            o1.ok && o1.reqId === 1 && o2.ok && o2.reqId === 2,
+            "parallel keepAlive open failed",
+          );
+          const order: string[] = [];
+          const pA = sendMux(3, {
+            action: "send",
+            id: "m1",
+            command: "echo FIFO_A",
+            timeoutMs: 3000,
+          }).then((r) => {
+            order.push("A");
+            return r;
+          });
+          const pB = sendMux(4, {
+            action: "send",
+            id: "m1",
+            command: "echo FIFO_B",
+            timeoutMs: 3000,
+          }).then((r) => {
+            order.push("B");
+            return r;
+          });
+          const [rA, rB] = await Promise.all([pA, pB]);
+          assert(
+            rA.ok && rB.ok && order.join(",") === "A,B",
+            `FIFO order failed: ${order.join(",")}`,
+          );
+          await sendMux(5, { action: "close", all: true });
+          client.destroy();
+        } finally {
+          await daemon.stop();
+          rmSync(sock, { force: true });
+          rmSync(logDir, { recursive: true, force: true });
+        }
+        await runFastFailPtyChecks();
       },
     },
   ];

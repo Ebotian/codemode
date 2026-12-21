@@ -72,14 +72,17 @@ export function isStaticString(expr: ts.Expression): string | null {
 }
 
 const SHELL_CMD_OBJ_KEYS = new Set(["command", "cmd", "CommandLine"]);
+const PATH_OBJ_KEYS = new Set(["path", "filePath", "Path"]);
 
-export function extractShellCommandArg(
+function extractObjectPropArg(
   argExpr: ts.Expression | undefined,
+  keys: ReadonlySet<string>,
+  fallbackToExpr: boolean,
 ): ts.Expression | undefined {
   if (argExpr === undefined) return undefined;
   const inner = unwrapParens(argExpr);
   if (!ts.isObjectLiteralExpression(inner)) {
-    return argExpr;
+    return fallbackToExpr ? argExpr : undefined;
   }
   for (const prop of inner.properties) {
     if (ts.isPropertyAssignment(prop)) {
@@ -88,14 +91,24 @@ export function extractShellCommandArg(
         : ts.isStringLiteral(prop.name)
           ? prop.name.text
           : null;
-      if (key !== null && SHELL_CMD_OBJ_KEYS.has(key)) {
+      if (key !== null && keys.has(key)) {
         return prop.initializer;
       }
-    } else if (ts.isShorthandPropertyAssignment(prop) && SHELL_CMD_OBJ_KEYS.has(prop.name.text)) {
+    } else if (ts.isShorthandPropertyAssignment(prop) && keys.has(prop.name.text)) {
       return prop.name;
     }
   }
   return undefined;
+}
+
+export function extractShellCommandArg(
+  argExpr: ts.Expression | undefined,
+): ts.Expression | undefined {
+  return extractObjectPropArg(argExpr, SHELL_CMD_OBJ_KEYS, true);
+}
+
+export function extractPathArg(argExpr: ts.Expression | undefined): ts.Expression | undefined {
+  return extractObjectPropArg(argExpr, PATH_OBJ_KEYS, false);
 }
 
 export function getNumericLiteralValue(expr: ts.Expression | undefined): number | null {

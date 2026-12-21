@@ -1,5 +1,5 @@
 import type { SourceSpan } from "../../core/diagnostic.ts";
-import type { ParseIssue } from "./ast.ts";
+import type { ParseIssue, ShellComment } from "./ast.ts";
 
 export interface HeredocSlot {
   body: string;
@@ -17,6 +17,7 @@ export interface LexCursor {
   readonly input: string;
   readonly sourceName: string;
   readonly issues: ParseIssue[];
+  readonly comments: ShellComment[];
   readonly pendingHeredocs: PendingHeredoc[];
   pos: number;
   line: number;
@@ -28,6 +29,7 @@ export function createLexCursor(input: string, sourceName: string): LexCursor {
     input,
     sourceName,
     issues: [],
+    comments: [],
     pendingHeredocs: [],
     pos: 0,
     line: 1,
@@ -65,10 +67,34 @@ export function makeSpan(c: LexCursor, sl: number, sc: number, el: number, ec: n
   };
 }
 
-export function skipComment(c: LexCursor): void {
-  while (!atEof(c) && peek(c) !== "\n") {
-    advance(c);
+function isCommentStandalone(input: string, hashPos: number): boolean {
+  let idx = hashPos - 1;
+  while (idx >= 0) {
+    const ch = input[idx];
+    if (ch === "\n") return true;
+    if (ch !== " " && ch !== "\t" && ch !== "\r") return false;
+    idx--;
   }
+  return true;
+}
+
+export function skipComment(c: LexCursor): void {
+  const sl = c.line;
+  const sc = c.col;
+  const standalone = isCommentStandalone(c.input, c.pos);
+  advance(c);
+  let text = "";
+  while (!atEof(c) && peek(c) !== "\n") {
+    const ch = advance(c);
+    if (ch !== "\r") {
+      text += ch;
+    }
+  }
+  c.comments.push({
+    text,
+    standalone,
+    span: makeSpan(c, sl, sc, c.line, Math.max(sc, c.col - 1)),
+  });
 }
 
 export function consumePendingHeredocs(c: LexCursor): void {

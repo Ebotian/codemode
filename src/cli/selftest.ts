@@ -6,6 +6,8 @@ import { evaluateCodemode, evaluateCommand, evaluateFile } from "../core/engine.
 import { APP_VERSION } from "../version.ts";
 import { CM_PRIME_CARD, parseCliArgs } from "./args.ts";
 import { EXTRA_SELFTEST_CASES } from "./selftest-extra.ts";
+import { PI_SELFTEST_CASES } from "./selftest-pi.ts";
+import { TOOL_PRIORITY_SELFTEST_CASES } from "./selftest-tools.ts";
 
 interface SelftestCase {
   readonly name: string;
@@ -157,6 +159,25 @@ const SELFTEST_CASES: readonly SelftestCase[] = [
         DEFAULT_CONFIG,
       );
       assertHasCode(c3, "E101", false, "E101-bun-sleep");
+      const sockOk = evaluateCommand(
+        {
+          command:
+            "python3 - <<'EOF'\nimport socket, time\ns = socket.socket()\ntime.sleep(0.2)\nEOF",
+          cwd: "/workspace",
+          boundary: TEST_BOUNDARY,
+        },
+        DEFAULT_CONFIG,
+      );
+      assert(sockOk.ok, "sub-0.5s socket pacing sleep outside loops must be allowed");
+      const loopBad = evaluateCommand(
+        {
+          command: "python3 - <<'EOF'\nimport socket, time\nwhile True:\n    time.sleep(0.2)\nEOF",
+          cwd: "/workspace",
+          boundary: TEST_BOUNDARY,
+        },
+        DEFAULT_CONFIG,
+      );
+      assertHasCode(loopBad, "E101", false, "E101-py-loop-sleep");
     },
   },
   {
@@ -254,7 +275,12 @@ const SELFTEST_CASES: readonly SelftestCase[] = [
       assert(npm.diagnostics[0]?.fix === "bun add -d zod", "E202 rewrite mismatch");
 
       const grep = evaluateCommand(
-        { command: "grep -rn foo src/", cwd: "/workspace", boundary: TEST_BOUNDARY },
+        {
+          command: "grep -rn foo src/",
+          cwd: "/workspace",
+          boundary: TEST_BOUNDARY,
+          availableTools: new Set(["rg", "grep"]),
+        },
         DEFAULT_CONFIG,
       );
       assertHasCode(grep, "W203", true, "W203");
@@ -404,7 +430,12 @@ export function runSelftest(): { readonly ok: boolean; readonly output: string }
   const lines: string[] = [`cm ${APP_VERSION}  selftest`];
   let failed = 0;
 
-  for (const c of [...SELFTEST_CASES, ...EXTRA_SELFTEST_CASES]) {
+  for (const c of [
+    ...SELFTEST_CASES,
+    ...EXTRA_SELFTEST_CASES,
+    ...TOOL_PRIORITY_SELFTEST_CASES,
+    ...PI_SELFTEST_CASES,
+  ]) {
     try {
       c.run();
       lines.push(`  ok    ${c.name}`);
