@@ -89,6 +89,26 @@ function parseSectionRows(text: string): ReadonlyMap<string, Record<string, unkn
   return map;
 }
 
+function parsePriorityRule(rule: string): {
+  readonly tools: readonly string[];
+  readonly exempt: string | null;
+} {
+  const m = /^W203\/W204: (.+?)(?: \| exempt: (# cm-allow\[[^\]]+\]: <reason>))?$/.exec(rule);
+  assert(m !== null, `malformed cm.priority rule: ${rule}`);
+  const rawList = m[1] ?? "";
+  const tools: string[] = [];
+  const seen = new Set<string>();
+  for (const seg of rawList.split("; ")) {
+    const tm = /^([a-z0-9-]+)(?:>|\()/.exec(seg);
+    assert(tm !== null, `malformed cm.priority entry '${seg}' in rule: ${rule}`);
+    const name = tm[1] ?? "";
+    assert(!seen.has(name), `duplicate tool '${name}' in cm.priority rule: ${rule}`);
+    seen.add(name);
+    tools.push(name);
+  }
+  return { tools, exempt: m[2] ?? null };
+}
+
 function evalBash(
   command: string,
   toolGate: "soft" | "strict" | "off",
@@ -140,20 +160,29 @@ export function verifyGateDeclarationsLive(): number {
     "soft missing base rows",
   );
   assert(!softRows.has("cm.ro"), "soft with hasRo=false must omit cm.ro");
+  const softGateRow = softRows.get("cm.gate");
+  assert(
+    softGateRow !== undefined && !String(softGateRow.rule).toLowerCase().includes("sleep"),
+    "cm.gate must not duplicate sleep hygiene rule",
+  );
   const softPrio = softRows.get("cm.priority");
   assert(
     softPrio !== undefined && softPrio.level === "SHOULD",
     "soft must emit SHOULD cm.priority",
   );
   assert(
-    JSON.stringify(softPrio.exempt) ===
-      JSON.stringify(["# cm-allow[W203]: <reason>", "# cm-allow[W204]: <reason>"]),
-    "soft cm.priority must declare W203/W204 exemptions",
+    JSON.stringify(Object.keys(softPrio).sort()) ===
+      JSON.stringify(["id", "level", "rule", "scope"]),
+    `soft cm.priority must contain no duplicate keys: ${JSON.stringify(softPrio)}`,
+  );
+  const softParsed = parsePriorityRule(String(softPrio.rule));
+  assert(
+    JSON.stringify([...softParsed.tools].sort()) === JSON.stringify([...fullTools].sort()),
+    `soft cm.priority tools mismatch: ${JSON.stringify(softParsed.tools)}`,
   );
   assert(
-    String(softPrio.rule).includes("cm-allow[W203]") &&
-      String(softPrio.rule).includes("cm-allow[W204]"),
-    "soft cm.priority rule missing cm-allow syntax",
+    softParsed.exempt === "# cm-allow[W203,W204]: <reason>",
+    `soft cm.priority must declare exact '# cm-allow[W203,W204]: <reason>', got ${String(softParsed.exempt)}`,
   );
 
   assertDeniedWithCode(evalBash("sleep 1", "soft", fullTools), "E101", "E101 bad");
@@ -174,6 +203,16 @@ export function verifyGateDeclarationsLive(): number {
     evalBash("grep -n x a.txt # cm-allow[W203]: verif", "soft", fullTools).decision === "allow",
     "soft W203 exempt",
   );
+  assert(
+    evalBash("grep -n x a.txt # cm-allow[W203,W204]: verif", "soft", fullTools).decision ===
+      "allow",
+    "soft W203,W204 combined exempt on W203",
+  );
+  assertDeniedWithCode(
+    evalBash("grep -n x a.txt # cm-allow[W203|W204]: verif", "soft", fullTools),
+    "E003",
+    "pipe separator rejected with E003",
+  );
   assertDeniedWithCode(
     evalBash("sed -i 's/a/b/' a.py", "soft", fullTools),
     "W204",
@@ -188,9 +227,14 @@ export function verifyGateDeclarationsLive(): number {
       "allow",
     "soft W204 exempt",
   );
-  checks += 10;
+  assert(
+    evalBash("sed -i 's/a/b/' a.py # cm-allow[W203,W204]: verif", "soft", fullTools).decision ===
+      "allow",
+    "soft W203,W204 combined exempt on W204",
+  );
+  checks += 13;
 
-  // 3. strict mode: cm.priority is MUST, exempt=[], no cm-allow in rule, real hook denies cm-allow
+  // 3. strict mode: cm.priority is MUST, no exempt suffix, real hook denies cm-allow
   const strictRows = parseSectionRows(
     buildGateSectionJsonl({
       hasPty: false,
@@ -206,11 +250,17 @@ export function verifyGateDeclarationsLive(): number {
     "strict must emit MUST cm.priority",
   );
   assert(
-    JSON.stringify(strictPrio.exempt) === "[]" && !String(strictPrio.rule).includes("cm-allow"),
+    JSON.stringify(Object.keys(strictPrio).sort()) ===
+      JSON.stringify(["id", "level", "rule", "scope"]),
+    `strict cm.priority must contain no duplicate keys: ${JSON.stringify(strictPrio)}`,
+  );
+  const strictParsed = parsePriorityRule(String(strictPrio.rule));
+  assert(
+    strictParsed.exempt === null && !String(strictPrio.rule).includes("cm-allow"),
     "strict cm.priority must omit cm-allow exemptions",
   );
   assertDeniedWithCode(
-    evalBash("grep -n x a.txt # cm-allow[W203]: verif", "strict", fullTools),
+    evalBash("grep -n x a.txt # cm-allow[W203,W204]: verif", "strict", fullTools),
     "W203",
     "strict denies cm-allow",
   );
@@ -255,10 +305,11 @@ export function verifyGateDeclarationsLive(): number {
     );
     const abPrio = abRows.get("cm.priority");
     assert(abPrio !== undefined, `ablation(${removed}) unexpectedly dropped cm.priority`);
-    const abTools = abPrio.tools as string[];
+    const abTools = [...parsePriorityRule(String(abPrio.rule)).tools].sort();
+    const expectedRemaining = [...remaining].sort();
     assert(
-      !abTools.includes(removed) && !String(abPrio.rule).includes(`${removed} `),
-      `ablation(${removed}) leaked in cm.priority: ${JSON.stringify(abPrio)}`,
+      JSON.stringify(abTools) === JSON.stringify(expectedRemaining),
+      `ablation(${removed}) mismatch: got=${JSON.stringify(abTools)} exp=${JSON.stringify(expectedRemaining)}`,
     );
     if (removed !== "ast-grep") {
       assert(

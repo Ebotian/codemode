@@ -17,16 +17,16 @@ export const GATE_MODERN_TOOLS = [
 export type GateModernTool = (typeof GATE_MODERN_TOOLS)[number];
 
 export const GATE_PRIORITY_DECLARATIONS: Readonly<Record<GateModernTool, string>> = {
-  "ast-grep": "ast-grep on code files",
-  duckdb: "duckdb on .csv/.tsv/.jsonl/.parquet",
-  fd: "fd over find",
-  fdfind: "fdfind over find",
-  jq: "jq on .json/.jsonl",
-  mlr: "mlr on .csv/.tsv/.jsonl",
-  rg: "rg over grep",
-  sd: "sd over sed",
-  xmllint: "xmllint on .xml",
-  yq: "yq on .yaml/.yml/.toml/.xml",
+  "ast-grep": "ast-grep(code)",
+  duckdb: "duckdb(.csv/.tsv/.jsonl/.parquet)",
+  fd: "fd>find",
+  fdfind: "fdfind>find",
+  jq: "jq(.json/.jsonl)",
+  mlr: "mlr(.csv/.tsv/.jsonl)",
+  rg: "rg>grep",
+  sd: "sd>sed",
+  xmllint: "xmllint(.xml)",
+  yq: "yq(.yaml/.yml/.toml/.xml)",
 };
 
 function isExecutableOnPath(tool: string): boolean {
@@ -66,14 +66,13 @@ export function buildGateSectionJsonl(opts: GateSectionOptions): string {
       id: "cm.gate",
       level: "MUST",
       scope: "tool_call",
-      rule: "On gate denial JSONL, apply reported fix or exempt syntax before retrying; MUST NOT bypass or sleep-poll.",
+      rule: "On gate denial, apply fix or exempt pragma before retry; MUST NOT bypass.",
     }),
     JSON.stringify({
       id: "cm.hygiene",
       level: "MUST",
       scope: "bash",
-      codes: ["E101", "E106"],
-      rule: "Enforced shell hygiene: E101=no blind sleep/time.sleep; E106=prefix 'set -o pipefail;' when piping python3/gcc/make/cargo/bun/node or ./bin into head/tail/tee.",
+      rule: "E101: no sleep/time.sleep; E106: prefix 'set -o pipefail;' before piping python3/gcc/make/cargo/bun/node or ./bin into head/tail/tee.",
     }),
   ];
 
@@ -81,22 +80,14 @@ export function buildGateSectionJsonl(opts: GateSectionOptions): string {
     const activeTools = resolveDeclaredAvailableTools(opts.availableTools);
     if (activeTools.length > 0) {
       const substitutions = activeTools.map((tool) => GATE_PRIORITY_DECLARATIONS[tool]).join("; ");
-      const exempt =
-        opts.toolGate === "soft"
-          ? ["# cm-allow[W203]: <reason>", "# cm-allow[W204]: <reason>"]
-          : [];
       const exemptSuffix =
-        opts.toolGate === "soft" ? ` (exempt via '${exempt[0]}' or '${exempt[1]}')` : "";
+        opts.toolGate === "soft" ? " | exempt: # cm-allow[W203,W204]: <reason>" : "";
       lines.push(
         JSON.stringify({
           id: "cm.priority",
           level: opts.toolGate === "strict" ? "MUST" : "SHOULD",
           scope: "bash",
-          gate: opts.toolGate,
-          codes: ["W203", "W204"],
-          tools: activeTools,
-          exempt,
-          rule: `Tool priority: ${substitutions}${exemptSuffix}.`,
+          rule: `W203/W204: ${substitutions}${exemptSuffix}`,
         }),
       );
     }
@@ -108,7 +99,7 @@ export function buildGateSectionJsonl(opts: GateSectionOptions): string {
         id: "cm.pty",
         level: "MUST",
         scope: "interactive",
-        rule: "Use tools.cm_pty for interactive debuggers/REPLs/2D TUIs and use tools.bash for one-shot static analysis or file-backed scripts.",
+        rule: "Use tools.cm_pty for interactive debuggers/REPLs/TUIs; tools.bash for one-shot/script runs.",
       }),
     );
   }

@@ -15,6 +15,7 @@ import {
   validateCmPtyInputSchema,
   validateCmPtyOutputSchema,
 } from "../integrations/pi/codemode/extensions/cm-pty-core.ts";
+import { validateJsonlRfc2119 } from "./verify-pi-live.ts";
 
 export const ROOT_DIR = path.resolve(import.meta.dir, "..");
 
@@ -119,25 +120,25 @@ function parseTypeboxSchemaAst(): {
 }
 
 function parseCmPtyDescriptionVerbatim(): {
-  readonly profiles: readonly string[];
   readonly actions: ReadonlyMap<string, ParsedActionSig>;
 } {
+  const descCheck = validateJsonlRfc2119(CM_PTY_DESCRIPTION);
+  assert(descCheck.ok, `invalid CM_PTY_DESCRIPTION JSONL+RFC2119: ${descCheck.error ?? "unknown"}`);
   const rows = CM_PTY_DESCRIPTION.split("\n").map(
     (line) => JSON.parse(line) as Record<string, unknown>,
   );
   const sigRow = rows.find((r) => r.id === "cm_pty.sig");
-  if (
-    sigRow === undefined ||
-    typeof sigRow.profiles !== "string" ||
-    typeof sigRow.actions !== "string"
-  ) {
-    throw new Error("Missing cm_pty.sig JSONL row with profiles and actions");
+  if (sigRow === undefined || typeof sigRow.rule !== "string") {
+    throw new Error("Missing cm_pty.sig JSONL row with rule");
   }
+  assert(
+    sigRow.profiles === undefined && sigRow.actions === undefined,
+    `cm_pty.sig must not carry duplicate profiles/actions fields: ${JSON.stringify(sigRow)}`,
+  );
 
-  const profiles = sigRow.profiles.split("|");
   const actions = new Map<string, ParsedActionSig>();
 
-  for (const token of sigRow.actions.split(" | ")) {
+  for (const token of sigRow.rule.split(" | ")) {
     const m = /^([a-z]+)\(([^)]*)\)$/.exec(token.trim());
     if (m === null) {
       throw new Error(`Malformed action prototype in cm_pty.sig: ${token}`);
@@ -177,7 +178,7 @@ function parseCmPtyDescriptionVerbatim(): {
     actions.set(actionName, { action: actionName, required, optional, xorPairs, allAllowed });
   }
 
-  return { profiles, actions };
+  return { actions };
 }
 
 function sampleParamValue(param: string): unknown {
@@ -236,9 +237,8 @@ export function verifyCmPtyInputBijection(): number {
     "TypeBox schemas must enforce additionalProperties: false",
   );
   assert(
-    JSON.stringify(parsed.profiles) === JSON.stringify(CM_PTY_PROFILES) &&
-      JSON.stringify(parsed.profiles) === JSON.stringify(tb.profiles),
-    "Profile enum mismatch across cm_pty.sig, CM_PTY_PROFILES, and TypeBox cmPtyProfileSchema",
+    JSON.stringify(CM_PTY_PROFILES) === JSON.stringify(tb.profiles),
+    "Profile enum mismatch between CM_PTY_PROFILES and TypeBox cmPtyProfileSchema",
   );
   assert(
     JSON.stringify([...parsed.actions.keys()].sort()) ===

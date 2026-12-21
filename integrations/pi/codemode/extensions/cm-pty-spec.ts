@@ -33,19 +33,17 @@ export const CM_PTY_DESCRIPTION = [
   JSON.stringify({
     id: "cm_pty.use",
     level: "MUST",
-    rule: "Use tools.cm_pty ONLY for persistent debuggers/REPLs/2D TUIs (never -batch/static tools); open/send/key block until prompt/settle and return r.output directly; MUST NOT call read when state=ready unless expect is set.",
+    rule: "Interactive only (no -batch/static); open/send/key block until prompt/settle and return r.output; MUST NOT call read when state=ready without expect.",
   }),
   JSON.stringify({
     id: "cm_pty.sig",
     level: "MUST",
-    profiles: "auto|gdb|lldb|pwndbg|gef|r2|python|tui|raw",
-    actions:
-      "open(argv,id?,profile?,cwd?,prompt?,withInit?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?) | send(id,command,expect?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | key(id,keys,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | read(id,expect?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | screen(id,pane?,lines?,full?,rawGrid?) | resize(id,cols,rows) | interrupt(id,timeoutMs?,idleMs?) | log(id,lines?,tail?) | repro(id) | status(id) | list() | close(id|all)",
+    rule: "open(argv,id?,profile?,cwd?,prompt?,withInit?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?) | send(id,command,expect?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | key(id,keys,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | read(id,expect?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | screen(id,pane?,lines?,full?,rawGrid?) | resize(id,cols,rows) | interrupt(id,timeoutMs?,idleMs?) | log(id,lines?,tail?) | repro(id) | status(id) | list() | close(id|all)",
   }),
   JSON.stringify({
     id: "cm_pty.batch",
     level: "SHOULD",
-    rule: "Execute independent PTY sessions concurrently via Promise.all and batch multi-line stream commands in a single send call; call close when finished.",
+    rule: "Run independent PTYs via Promise.all, batch multi-line cmds in one send, and close when done.",
   }),
 ].join("\n");
 
