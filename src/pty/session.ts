@@ -79,6 +79,8 @@ export class PtySession {
     this.profile = opts.profile;
     this.rawArgv = opts.rawArgv;
     this.cwd = opts.cwd;
+    this.cols = Math.max(20, opts.cols ?? 120);
+    this.rows = Math.max(10, opts.rows ?? 36);
     this.logPath = path.join(opts.logDir, `${opts.id}.log`);
     this.logWriter = new AsyncLogWriter(this.logPath);
     this.compiledPrompt = compilePromptRegex(opts.profile.promptRegex);
@@ -92,6 +94,8 @@ export class PtySession {
     const child = spawnPtyProcess({
       argv: opts.profile.argv,
       cwd: opts.cwd,
+      cols: this.cols,
+      rows: this.rows,
       env: opts.profile.env,
       logPath: this.logPath,
       onChunk: (text) => this.onChunk(text),
@@ -413,15 +417,7 @@ export class PtySession {
     );
   }
 
-  getScreen(
-    opts: {
-      readonly pane?: number;
-      readonly startLine?: number;
-      readonly endLine?: number;
-      readonly full?: boolean;
-      readonly rawGrid?: boolean;
-    } = {},
-  ): ScreenResponse {
+  getScreen(opts: Parameters<typeof buildScreenPayload>[3] = {}): ScreenResponse {
     return buildScreenPayload(this.id, this.mode, this.ensureVt100().snapshot(), opts);
   }
 

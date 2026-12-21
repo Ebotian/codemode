@@ -63,6 +63,8 @@ export type DaemonRequest =
       readonly profile: ProfileName;
       readonly argv: readonly string[];
       readonly cwd: string;
+      readonly cols?: number;
+      readonly rows?: number;
       readonly prompt?: string;
       readonly withInit?: boolean;
       readonly timeoutMs?: number;

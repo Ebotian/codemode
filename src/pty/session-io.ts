@@ -21,6 +21,8 @@ export interface PtySessionOptions {
   readonly profile: ResolvedProfile;
   readonly rawArgv: readonly string[];
   readonly cwd: string;
+  readonly cols?: number;
+  readonly rows?: number;
   readonly logDir: string;
 }
 
@@ -301,6 +303,8 @@ export function renderReproScript(
 export function spawnPtyProcess(opts: {
   readonly argv: readonly string[];
   readonly cwd: string;
+  readonly cols?: number;
+  readonly rows?: number;
   readonly env: Readonly<Record<string, string>>;
   readonly logPath: string;
   readonly onChunk: (text: string) => void;
@@ -312,9 +316,11 @@ export function spawnPtyProcess(opts: {
 } {
   writeFileSync(opts.logPath, "", "utf8");
   const decoder = new TextDecoder("utf-8", { fatal: false });
+  const cols = Math.max(20, opts.cols ?? 120);
+  const rows = Math.max(10, opts.rows ?? 36);
   const terminal = new Bun.Terminal({
-    cols: 120,
-    rows: 36,
+    cols,
+    rows,
     name: opts.env.TERM ?? "xterm-256color",
     data: (_term, chunk) => {
       opts.onChunk(decoder.decode(chunk, { stream: true }));

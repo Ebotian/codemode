@@ -84,6 +84,13 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
     }
   };
 
+  const usageErr = (error: string, fix: string): DaemonResponse => ({
+    ok: false,
+    code: "USAGE",
+    error,
+    fix,
+  });
+
   const notFoundResp = (id: string): DaemonResponse => ({
     ok: false,
     code: "NOT_FOUND",
@@ -121,30 +128,29 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
 
       case "open": {
         if (req.argv.length === 0) {
-          return {
-            ok: false,
-            code: "USAGE",
-            error: "open requires a command",
-            fix: "provide a non-empty argv array",
-          };
+          return usageErr("open requires a command", "provide a non-empty argv array");
         }
         const promptErr = validateRegexPattern(req.prompt, "prompt");
         if (promptErr !== null) {
-          return {
-            ok: false,
-            code: "USAGE",
-            error: promptErr,
-            fix: "fix JavaScript RegExp syntax in prompt",
-          };
+          return usageErr(promptErr, "fix JavaScript RegExp syntax in prompt");
+        }
+        for (const [k, v, min] of [
+          ["cols", req.cols, 20],
+          ["rows", req.rows, 10],
+        ] as const) {
+          if (v !== undefined && (!Number.isInteger(v) || v < 1)) {
+            return usageErr(
+              `${k} expects a positive integer, got '${v}'`,
+              `omit ${k} or pass a positive integer (min effective ${min})`,
+            );
+          }
         }
         const id = allocId(req.id);
         if (sessions.has(id)) {
-          return {
-            ok: false,
-            code: "USAGE",
-            error: `session '${id}' already exists`,
-            fix: "reuse existing session id, close it first, or omit id to auto-allocate",
-          };
+          return usageErr(
+            `session '${id}' already exists`,
+            "reuse existing session id, close it first, or omit id to auto-allocate",
+          );
         }
         const profile = resolveProfile(req.profile, req.argv, {
           ...(req.prompt !== undefined ? { prompt: req.prompt } : {}),
@@ -157,6 +163,8 @@ export async function startDaemon(opts: DaemonOptions): Promise<DaemonHandle> {
             profile,
             rawArgv: req.argv,
             cwd: req.cwd,
+            ...(req.cols !== undefined ? { cols: req.cols } : {}),
+            ...(req.rows !== undefined ? { rows: req.rows } : {}),
             logDir,
           });
         } catch (err) {

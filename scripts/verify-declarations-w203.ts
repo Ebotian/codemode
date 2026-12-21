@@ -162,6 +162,23 @@ export function verifyW203AndW204FixesLive(): number {
       verifiedCount++;
     }
 
+    // 3b. grep -A1 -> rg -n -A 1 (0 character edits on fix)
+    {
+      const { dirA, dirB } = freshPair("grep-A1");
+      const legacy = "grep -n -A1 ERROR app.log";
+      const fix = extractVerbatimFix("grep -A1 ERROR app.log", dirB, fullTools);
+      assert(fix.includes("-A 1"), `expected -A 1 preserved in fix, got: ${fix}`);
+      const rLegacy = runShell(legacy, dirA);
+      const rFix = runShell(fix, dirB);
+      assert(rLegacy.code === 0 && rFix.code === 0, `grep -A1 / ${fix} failed`);
+      const norm = (s: string) => s.replace(/^(\d+)-/gm, "$1:");
+      assert(
+        norm(rLegacy.out) === norm(rFix.out),
+        `grep -A1 output mismatch:\nlegacy=${JSON.stringify(rLegacy.out)}\nfix=${JSON.stringify(rFix.out)}`,
+      );
+      verifiedCount++;
+    }
+
     // 4. find positive -name -> fd -g (0 character edits on fix, exact path-set parity)
     {
       const { dirA, dirB } = freshPair("find-pos");

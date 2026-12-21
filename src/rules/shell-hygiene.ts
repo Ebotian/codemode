@@ -63,11 +63,27 @@ const SAFE_ABSOLUTE_PRODUCERS = new Set([
   "which",
   "ps",
   "strings",
+  "readelf",
+  "objdump",
+  "nm",
+  "file",
+  "xxd",
+  "hexdump",
+  "ldd",
+  "stat",
+  "readlink",
+  "basename",
+  "dirname",
+  "sha256sum",
+  "md5sum",
   "true",
 ]);
 
 function isFallibleProducer(cmd: InspectedCommand): boolean {
   if (cmd.args.length > 0 && cmd.args.every((w) => INFO_QUERY_FLAGS.has(w.value))) {
+    return false;
+  }
+  if (/\.so(?:\.\d+)*$/.test(cmd.commandName)) {
     return false;
   }
   if (FALLIBLE_PIPE_PRODUCERS.has(cmd.commandName)) {
@@ -135,7 +151,7 @@ function isShortSocketPacingSleep(
   const sleepMatch = /\b(?:time|asyncio)\.sleep\s*\(\s*([0-9]*\.?[0-9]+)\s*\)/.exec(activeLine);
   if (sleepMatch === null) return false;
   const val = Number(sleepMatch[1]);
-  if (!Number.isFinite(val) || val <= 0 || val >= 0.5) return false;
+  if (!Number.isFinite(val) || val <= 0 || val > 0.5) return false;
   if (!/\b(?:socket|pwn|remote|process|sendall|sendline|send|recv)\b/.test(fullCode)) {
     return false;
   }

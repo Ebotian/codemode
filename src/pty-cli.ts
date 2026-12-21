@@ -88,6 +88,8 @@ async function run(): Promise<number> {
         profile: action.profile,
         argv: action.argv,
         cwd: action.cwd,
+        ...(action.cols !== undefined ? { cols: action.cols } : {}),
+        ...(action.rows !== undefined ? { rows: action.rows } : {}),
         ...(action.prompt !== undefined ? { prompt: action.prompt } : {}),
         withInit: action.withInit,
         ...(action.timeoutMs !== undefined ? { timeoutMs: action.timeoutMs } : {}),

@@ -72,7 +72,7 @@ export function buildGateSectionJsonl(opts: GateSectionOptions): string {
       id: "cm.hygiene",
       level: "MUST",
       scope: "bash",
-      rule: "E101: no sleep/time.sleep; E106: prefix 'set -o pipefail;' before piping python3/gcc/make/cargo/bun/node or ./bin into head/tail/tee.",
+      rule: "E101: no sleep/time.sleep (<=0.5s socket pacing ok); E106: 'set -o pipefail; <cmd> | head/tail/tee' for python3/gcc/make/cargo/bun/node/./bin.",
     }),
   ];
 

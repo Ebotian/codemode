@@ -38,12 +38,12 @@ export const CM_PTY_DESCRIPTION = [
   JSON.stringify({
     id: "cm_pty.sig",
     level: "MUST",
-    rule: "open(argv,id?,profile?,cwd?,prompt?,withInit?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?) | send(id,command,expect?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | key(id,keys,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | read(id,expect?,timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?,full?) | screen(id,pane?,lines?,full?,rawGrid?) | resize(id,cols,rows) | interrupt(id,timeoutMs?,idleMs?) | log(id,lines?,tail?) | repro(id) | status(id) | list() | close(id|all)",
+    rule: "open(argv,id?,profile?,cwd?,cols?,rows?,prompt?,withInit?,*step) | send(id,command,expect?,full?,*step) | key(id,keys,full?,*step) | read(id,expect?,full?,*step) | screen(id,pane?,lines?,full?,rawGrid?) | resize(id,cols,rows) | interrupt(id,timeoutMs?,idleMs?) | log(id,lines?,tail?) | repro(id) | status(id) | list() | close(id|all); *step=timeoutMs?,idleMs?,maxLines?,maxBytes?,focusPane?",
   }),
   JSON.stringify({
     id: "cm_pty.batch",
     level: "SHOULD",
-    rule: "Run independent PTYs via Promise.all, batch multi-line cmds in one send, and close when done.",
+    rule: "Run independent PTYs via Promise.all; batch cmds with '\\n' in one send (e.g. \"b main\\nrun\\nbt\"); close when done.",
   }),
 ].join("\n");
 
@@ -87,8 +87,8 @@ export interface CmPtyStructured {
   readonly truncated?: boolean | undefined;
   readonly omittedLines?: number | undefined;
   readonly timedOut?: boolean | undefined;
-  readonly exitCode?: number | null | undefined;
-  readonly logCommand?: string | null | undefined;
+  readonly exitCode?: number | undefined;
+  readonly logCommand?: string | undefined;
   readonly output?: string | undefined;
   readonly startLine?: number | undefined;
   readonly endLine?: number | undefined;
@@ -116,8 +116,6 @@ const isNum: FieldValidator = (v) => typeof v === "number" && Number.isFinite(v)
 const isBool: FieldValidator = (v) => typeof v === "boolean";
 const isStrArr: FieldValidator = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 const isAnyArr: FieldValidator = (v) => Array.isArray(v);
-const isIntOrNull: FieldValidator = (v) => v === null || isInt(v);
-const isStrOrNull: FieldValidator = (v) => v === null || isStr(v);
 
 const ACTION_SET: ReadonlySet<string> = new Set(CM_PTY_ACTIONS);
 const PROFILE_SET: ReadonlySet<string> = new Set(CM_PTY_PROFILES);
@@ -162,8 +160,8 @@ export const CM_PTY_OUTPUT_VALIDATORS: Readonly<Record<string, FieldValidator>> 
   truncated: isBool,
   omittedLines: isInt,
   timedOut: isBool,
-  exitCode: isIntOrNull,
-  logCommand: isStrOrNull,
+  exitCode: isInt,
+  logCommand: isStr,
   output: isStr,
   startLine: isInt,
   endLine: isInt,
@@ -214,6 +212,8 @@ export const ALLOWED_PARAMS_BY_ACTION: Readonly<Record<CmPtyAction, ReadonlySet<
     "id",
     "profile",
     "cwd",
+    "cols",
+    "rows",
     "prompt",
     "withInit",
     "timeoutMs",

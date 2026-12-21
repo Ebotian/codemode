@@ -261,6 +261,10 @@ function parseSearchCommand(
         pushRgFlag("-q");
         suppressDefaultLineNumber = true;
       } else if (flag === "--perl-regexp") pushRgFlag("-P");
+      else if (flag === "--after-context" && val !== undefined) rgFlags.push("-A", val);
+      else if (flag === "--before-context" && val !== undefined) rgFlags.push("-B", val);
+      else if (flag === "--context" && val !== undefined) rgFlags.push("-C", val);
+      else if (flag === "--max-count" && val !== undefined) rgFlags.push("-m", val);
     }
     if (
       flag === "--fixed-strings" ||
@@ -280,7 +284,10 @@ function parseSearchCommand(
       flag === "--multiline" ||
       flag === "--stats" ||
       flag === "--vimgrep" ||
-      flag === "--passthru"
+      flag === "--passthru" ||
+      flag === "--after-context" ||
+      flag === "--before-context" ||
+      flag === "--context"
     ) {
       skipAstUpgrade = true;
     }
@@ -322,6 +329,9 @@ function parseSearchCommand(
         pushRgFlag("-q");
         suppressDefaultLineNumber = true;
       } else if (ch === "P") pushRgFlag("-P");
+      else if ((ch === "A" || ch === "B" || ch === "C" || ch === "m") && val !== undefined) {
+        rgFlags.push(`-${ch}`, val);
+      }
     }
     if (
       ch === "F" ||
@@ -335,7 +345,10 @@ function parseSearchCommand(
       ch === "P" ||
       ch === "i" ||
       ch === "o" ||
-      ch === "U"
+      ch === "U" ||
+      ch === "A" ||
+      ch === "B" ||
+      ch === "C"
     ) {
       skipAstUpgrade = true;
     }

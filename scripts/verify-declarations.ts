@@ -61,12 +61,39 @@ async function verifyLiveDaemonOutputBijectionAndRoutes(): Promise<{
     assert(gccRes.exitCode === 0, "gcc failed building tiny_bin");
 
     await callPty({ action: "open", id: "py1", profile: "python", argv: ["python3"] });
-    await callPty({
+    const healthySend = await callPty({ action: "send", id: "py1", command: "1 + 1" });
+    assert(healthySend.ok === true, `healthy send failed: ${JSON.stringify(healthySend)}`);
+    for (const omitted of ["truncated", "omittedLines", "timedOut", "exitCode", "logCommand"]) {
+      assert(
+        !(omitted in healthySend),
+        `healthy send must omit default field '${omitted}': ${JSON.stringify(healthySend)}`,
+      );
+    }
+    const truncSend = await callPty({
       action: "send",
       id: "py1",
-      command: "for i in range(60): print('row', i)",
+      command: 'print("\\n".join(f"row-{i}" for i in range(60)))',
       maxLines: 10,
     });
+    assert(
+      truncSend.truncated === true &&
+        typeof truncSend.omittedLines === "number" &&
+        truncSend.omittedLines > 0 &&
+        typeof truncSend.logCommand === "string" &&
+        truncSend.logCommand.includes("cm-pty log py1 --lines "),
+      `expected real truncation on 60-line send: ${JSON.stringify(truncSend)}`,
+    );
+    const timeoutSend = await callPty({
+      action: "send",
+      id: "py1",
+      command: "2 + 2",
+      expect: "__never_match__",
+      timeoutMs: 80,
+    });
+    assert(
+      timeoutSend.timedOut === true && timeoutSend.ok === false,
+      `expected timedOut=true on unmatched expect: ${JSON.stringify(timeoutSend)}`,
+    );
     await callPty({ action: "read", id: "py1" });
     await callPty({ action: "read", id: "py1", idleMs: 50, timeoutMs: 250 });
     await callPty({ action: "status", id: "py1" });
@@ -74,6 +101,11 @@ async function verifyLiveDaemonOutputBijectionAndRoutes(): Promise<{
     await callPty({ action: "log", id: "py1", lines: "1-5" });
     await callPty({ action: "repro", id: "py1" });
     await callPty({ action: "interrupt", id: "py1" });
+    const exitSend = await callPty({ action: "send", id: "py1", command: "raise SystemExit(0)" });
+    assert(
+      typeof exitSend.exitCode === "number" && Number.isInteger(exitSend.exitCode),
+      `expected integer exitCode on exited python session: ${JSON.stringify(exitSend)}`,
+    );
     await callPty({ action: "close", id: "py1" });
 
     // Factual + counterfactual verification for cm_pty open cwd
@@ -115,6 +147,44 @@ async function verifyLiveDaemonOutputBijectionAndRoutes(): Promise<{
       `cm_pty nonexistent cwd counterfactual should fail cleanly: ${JSON.stringify(badCwdOpen)}`,
     );
     await callPty({ action: "close", id: "pybadcwd" });
+
+    // Factual + counterfactual verification for cm_pty open cols/rows
+    await callPty({
+      action: "open",
+      id: "pydim",
+      profile: "python",
+      cols: 200,
+      rows: 50,
+      argv: ["python3"],
+    });
+    const dimSend = await callPty({
+      action: "send",
+      id: "pydim",
+      command: "import os; s = os.get_terminal_size(); print(s.columns, s.lines)",
+    });
+    assert(
+      dimSend.ok === true && String(dimSend.output).includes("200 50"),
+      `cm_pty open cols/rows terminal size mismatch: ${JSON.stringify(dimSend)}`,
+    );
+    const dimScreen = await callPty({ action: "screen", id: "pydim" });
+    assert(
+      dimScreen.cols === 200 && dimScreen.rows === 50,
+      `cm_pty screen cols/rows mismatch: ${JSON.stringify(dimScreen)}`,
+    );
+    await callPty({ action: "close", id: "pydim" });
+    let badColsRejected = false;
+    try {
+      await callPty({
+        action: "open",
+        id: "pybadcols",
+        profile: "python",
+        cols: 0,
+        argv: ["python3"],
+      });
+    } catch {
+      badColsRejected = true;
+    }
+    assert(badColsRejected, "cm_pty open cols=0 counterfactual must fail cleanly");
 
     await callPty({ action: "open", id: "tui1", profile: "tui", argv: ["less", pyFile] });
     await callPty({ action: "resize", id: "tui1", cols: 90, rows: 28 });

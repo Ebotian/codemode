@@ -198,12 +198,7 @@ export function formatDiagnosticsJsonlRfc2119(
       kind: "diagnostic",
       code: d.code,
       level,
-      span: {
-        source: sanitizeSingleLine(toPureAscii(d.span.source), 120),
-        line: d.span.startLine,
-        col: d.span.startCol,
-        endCol: d.span.endCol,
-      },
+      ...(d.span.startLine > 1 ? { line: d.span.startLine } : {}),
       rule: buildRuleText(d, level, kind),
       ...(d.snippet !== undefined && d.snippet.length > 0
         ? { snippet: sanitizeSingleLine(toPureAscii(d.snippet), 80) }
@@ -212,10 +207,6 @@ export function formatDiagnosticsJsonlRfc2119(
         ? { fix: sanitizeSingleLine(toPureAscii(d.fix), 220) }
         : {}),
       ...(canExempt ? { exempt: `# cm-allow[${d.code}]: <reason>` } : {}),
-      ...(d.notes !== undefined && d.notes.length > 0
-        ? { notes: d.notes.slice(0, 2).map((n) => sanitizeSingleLine(toPureAscii(n), 160)) }
-        : {}),
-      repro: sanitizeSingleLine(toPureAscii(d.repro), 200),
     };
     lines.push(toPureAscii(JSON.stringify(entry)));
   }

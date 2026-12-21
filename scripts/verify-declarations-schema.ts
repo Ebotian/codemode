@@ -137,8 +137,25 @@ function parseCmPtyDescriptionVerbatim(): {
   );
 
   const actions = new Map<string, ParsedActionSig>();
+  const ruleParts = sigRow.rule.split(";").map((s) => s.trim());
+  const mainSig = ruleParts[0] ?? "";
+  const macros = new Map<string, readonly string[]>();
+  const usedMacros = new Set<string>();
+  for (let i = 1; i < ruleParts.length; i++) {
+    const def = ruleParts[i] ?? "";
+    const dm = /^(\*[a-zA-Z][a-zA-Z0-9_]*)=(.+)$/.exec(def);
+    assert(dm !== null, `Malformed macro definition in cm_pty.sig: ${def}`);
+    const macroName = dm[1] ?? "";
+    const macroItems = (dm[2] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    assert(!macros.has(macroName), `Duplicate macro in cm_pty.sig: ${macroName}`);
+    assert(macroItems.length > 0, `Empty macro in cm_pty.sig: ${macroName}`);
+    macros.set(macroName, macroItems);
+  }
 
-  for (const token of sigRow.rule.split(" | ")) {
+  for (const token of mainSig.split(" | ")) {
     const m = /^([a-z]+)\(([^)]*)\)$/.exec(token.trim());
     if (m === null) {
       throw new Error(`Malformed action prototype in cm_pty.sig: ${token}`);
@@ -151,8 +168,19 @@ function parseCmPtyDescriptionVerbatim(): {
     const allAllowed = new Set<string>(["action"]);
 
     if (rawParams.length > 0) {
+      const expandedItems: string[] = [];
       for (const item of rawParams.split(",")) {
         const clean = item.trim();
+        if (clean.startsWith("*")) {
+          const macroItems = macros.get(clean);
+          assert(macroItems !== undefined, `Unknown macro '${clean}' in cm_pty.sig`);
+          usedMacros.add(clean);
+          expandedItems.push(...macroItems);
+        } else {
+          expandedItems.push(clean);
+        }
+      }
+      for (const clean of expandedItems) {
         if (clean.includes("|")) {
           const parts = clean.split("|").map((s) => s.trim());
           const p0 = parts[0] ?? "";
@@ -176,6 +204,9 @@ function parseCmPtyDescriptionVerbatim(): {
     }
     assert(!actions.has(actionName), `Duplicate action in cm_pty.sig: ${actionName}`);
     actions.set(actionName, { action: actionName, required, optional, xorPairs, allAllowed });
+  }
+  for (const macroName of macros.keys()) {
+    assert(usedMacros.has(macroName), `Unused macro '${macroName}' in cm_pty.sig`);
   }
 
   return { actions };
@@ -282,6 +313,26 @@ export function verifyCmPtyInputBijection(): number {
   assert(
     !buildDaemonPayload({ action: "open", argv: ["python3", "-i"], cwd: "   " }, sampleCwd).ok,
     "open must reject whitespace-only cwd",
+  );
+  assert(
+    buildDaemonPayload({ action: "open", argv: ["gdb"], cols: 200, rows: 50 }, sampleCwd).ok,
+    "open must accept positive cols/rows",
+  );
+  assert(
+    !buildDaemonPayload({ action: "open", argv: ["gdb"], cols: 0 }, sampleCwd).ok,
+    "open must reject cols=0",
+  );
+  assert(
+    !buildDaemonPayload({ action: "open", argv: ["gdb"], rows: -5 }, sampleCwd).ok,
+    "open must reject negative rows",
+  );
+  assert(
+    !buildDaemonPayload({ action: "send", id: "s1", command: "ls", cols: 200 }, sampleCwd).ok,
+    "send must reject cols",
+  );
+  assert(
+    !buildDaemonPayload({ action: "resize", id: "s1", cols: 0, rows: 24 }, sampleCwd).ok,
+    "resize must reject cols=0",
   );
 
   const nonActionParams = coreInputKeys.filter((k) => k !== "action");

@@ -220,6 +220,34 @@ describe("cm-pty daemon & live debugger integration", () => {
     expect(closeRes.status).toBe(0);
   });
 
+  test("supports open --cols and --rows CLI flags", () => {
+    if (!HAS_PYTHON3) return;
+    const open = runPtyCli([
+      "open",
+      "--id",
+      "pydim",
+      "--cols",
+      "160",
+      "--rows",
+      "45",
+      "--",
+      "python3",
+    ]);
+    expect(open.status).toBe(0);
+    const sz = runPtyCli([
+      "send",
+      "pydim",
+      "import os; s = os.get_terminal_size(); print(s.columns, s.lines)",
+      "--bare",
+    ]);
+    expect(sz.status).toBe(0);
+    expect(sz.stdout.trim()).toBe("160 45");
+    expect(runPtyCli(["close", "pydim"]).status).toBe(0);
+
+    const bad = runPtyCli(["open", "--cols", "0", "--", "python3"]);
+    expect(bad.status).toBe(2);
+  });
+
   test("compiled standalone dist/cm-pty binary works end-to-end", () => {
     const ver = Bun.spawnSync([BIN_PATH, "--version"], { stdout: "pipe", stderr: "pipe" });
     expect(ver.exitCode).toBe(0);

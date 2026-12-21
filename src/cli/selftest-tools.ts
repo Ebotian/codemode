@@ -335,6 +335,15 @@ export const TOOL_PRIORITY_SELFTEST_CASES: readonly ExtraSelftestCase[] = [
         expectClean("rg -n 'io = ' exp.py", FULL_STACK);
         expectWarnTool("grep -n 'io = ' exp.py", FULL_STACK, "W203", "rg -n");
         expectClean("rg -n 'def ' exp.py", FULL_STACK);
+        expectClean("rg -n 'def ret2dlresolve' -A 30 exp.py", FULL_STACK);
+        expectClean("rg -n -C 2 foo exp.py", FULL_STACK);
+        expectWarnTool(
+          "grep -A1 rodata dump.txt",
+          FULL_STACK,
+          "W203",
+          "rg -n -A 1 rodata dump.txt",
+        );
+        expectWarnTool("sed -i 's/foo/def bar/' exp.py", FULL_STACK, "W203", "sd");
         const fakeQuoted = runHook("echo '# cm-allow[W204]: fake' && rg -n foo src/app.ts");
         assert(
           fakeQuoted.decision === "deny" && fakeQuoted.reason.includes("W204"),

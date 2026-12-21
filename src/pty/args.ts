@@ -58,6 +58,8 @@ export function parsePtyArgs(argv: readonly string[], cwd: string): ParsePtyArgs
   if (head === "open") {
     let id: string | undefined;
     let profile: ProfileName = "auto";
+    let cols: number | undefined;
+    let rows: number | undefined;
     let prompt: string | undefined;
     let withInit = false;
     const limit = dashDashIdx >= 1 ? dashDashIdx - 1 : tail.length;
@@ -86,6 +88,20 @@ export function parsePtyArgs(argv: readonly string[], cwd: string): ParsePtyArgs
         }
         profile = v.val as ProfileName;
         i = v.nextIdx;
+      } else if (tok === "--cols") {
+        const v = takeVal(tail, i, tok);
+        if (!v.ok) return v;
+        const n = parsePosInt(v.val, tok);
+        if (!n.ok) return n;
+        cols = n.val;
+        i = v.nextIdx;
+      } else if (tok === "--rows") {
+        const v = takeVal(tail, i, tok);
+        if (!v.ok) return v;
+        const n = parsePosInt(v.val, tok);
+        if (!n.ok) return n;
+        rows = n.val;
+        i = v.nextIdx;
       } else if (tok === "--prompt") {
         const v = takeVal(tail, i, tok);
         if (!v.ok) return v;
@@ -110,6 +126,8 @@ export function parsePtyArgs(argv: readonly string[], cwd: string): ParsePtyArgs
         profile,
         argv: cmdArgv,
         cwd,
+        ...(cols !== undefined ? { cols } : {}),
+        ...(rows !== undefined ? { rows } : {}),
         ...(prompt !== undefined ? { prompt } : {}),
         withInit,
         ...(common.timeoutMs !== undefined ? { timeoutMs: common.timeoutMs } : {}),

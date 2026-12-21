@@ -102,6 +102,20 @@ export function buildDaemonPayload(
           fix: "omit cwd or pass an existing directory path",
         };
       }
+      if (params.cols !== undefined && (!Number.isInteger(params.cols) || params.cols <= 0)) {
+        return {
+          ok: false,
+          error: `open cols must be a positive integer, got '${params.cols}'`,
+          fix: "omit cols or pass a positive integer (e.g. 120)",
+        };
+      }
+      if (params.rows !== undefined && (!Number.isInteger(params.rows) || params.rows <= 0)) {
+        return {
+          ok: false,
+          error: `open rows must be a positive integer, got '${params.rows}'`,
+          fix: "omit rows or pass a positive integer (e.g. 36)",
+        };
+      }
       const resolvedCwd = params.cwd !== undefined ? path.resolve(cwd, params.cwd) : cwd;
       const req: Record<string, unknown> = {
         action: "open",
@@ -110,6 +124,8 @@ export function buildDaemonPayload(
         cwd: resolvedCwd,
       };
       if (params.id !== undefined && params.id.length > 0) req.id = params.id;
+      if (params.cols !== undefined) req.cols = params.cols;
+      if (params.rows !== undefined) req.rows = params.rows;
       if (params.prompt !== undefined) req.prompt = params.prompt;
       if (params.withInit !== undefined) req.withInit = params.withInit;
       appendStepOpts(req, params, { withExpect: false, withFull: false });
@@ -174,6 +190,20 @@ export function buildDaemonPayload(
           ok: false,
           error: "resize requires id, cols, and rows",
           fix: "pass id plus integer cols and rows",
+        };
+      }
+      if (!Number.isInteger(params.cols) || params.cols <= 0) {
+        return {
+          ok: false,
+          error: `resize cols must be a positive integer, got '${params.cols}'`,
+          fix: "pass a positive integer for cols (e.g. 120)",
+        };
+      }
+      if (!Number.isInteger(params.rows) || params.rows <= 0) {
+        return {
+          ok: false,
+          error: `resize rows must be a positive integer, got '${params.rows}'`,
+          fix: "pass a positive integer for rows (e.g. 36)",
         };
       }
       return {
@@ -326,8 +356,16 @@ export function normalizeDaemonResponse(
   const timedOut = body.timedOut === true;
   const okFlag = !timedOut;
   const diag = deriveStepDiagnostics(action, body, params);
+  const compactBody: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(body)) {
+    if (k === "truncated" && v === false) continue;
+    if (k === "omittedLines" && v === 0) continue;
+    if (k === "timedOut" && v === false) continue;
+    if ((k === "exitCode" || k === "logCommand") && v === null) continue;
+    compactBody[k] = v;
+  }
   const structured: CmPtyStructured = {
-    ...(body as Omit<CmPtyStructured, "ok" | "action">),
+    ...(compactBody as Omit<CmPtyStructured, "ok" | "action">),
     ok: okFlag,
     action,
     ...(diag.error !== undefined ? { error: diag.error } : {}),

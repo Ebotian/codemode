@@ -103,6 +103,9 @@ export function isNonAstFragment(pattern: string | undefined): boolean {
   if (
     /^(?:def|class|fn|func|function|import|from|export|return|if|for|while|let|const|var)$/.test(
       trimmed,
+    ) ||
+    /^(?:async\s+)?(?:def|class|fn|func|function|struct|enum|trait|interface|type)\s+[A-Za-z_$][A-Za-z0-9_$]*$/.test(
+      trimmed,
     )
   ) {
     return true;
@@ -229,7 +232,9 @@ export function parseSedCommand(
     expressions.some((e) =>
       /(?:^|;)\s*s([^\s\w])(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[a-zA-Z0-9]*\s*;/.test(e),
     );
-  const skipAstUpgrade = hasMultiSub || (sub !== null && shouldSkipAstForPattern(sub.from));
+  const skipAstUpgrade =
+    hasMultiSub ||
+    (sub !== null && (shouldSkipAstForPattern(sub.from) || shouldSkipAstForPattern(sub.to)));
   const targets = [...targetPositionals, ...extractInputRedirectTargets(cmd)];
   const classification = classifyTargets(targets, [], [], config);
 
@@ -285,7 +290,7 @@ export function parseSdCommand(
     invokedTool: "sd",
     intent: "replace",
     classification,
-    skipAstUpgrade: shouldSkipAstForPattern(pattern),
+    skipAstUpgrade: shouldSkipAstForPattern(pattern) || shouldSkipAstForPattern(replacement),
     ...(pattern !== undefined ? { pattern } : {}),
     ...(replacement !== undefined ? { replacement } : {}),
     targets,

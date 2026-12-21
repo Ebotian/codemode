@@ -130,6 +130,11 @@ function assertDeniedWithCode(decision: PiHookDecision, code: string, label: str
     decision.reason.includes(`"code":"${code}"`),
     `${label}: expected code ${code}, got ${decision.reason}`,
   );
+  const parsed = JSON.parse(decision.reason.split("\n")[0] ?? "{}") as Record<string, unknown>;
+  assert(
+    !("repro" in parsed) && !("notes" in parsed) && !("span" in parsed),
+    `${label}: Pi denial JSONL must omit repro/notes/span, got ${decision.reason}`,
+  );
 }
 
 export function verifyGateDeclarationsLive(): number {
@@ -187,15 +192,55 @@ export function verifyGateDeclarationsLive(): number {
 
   assertDeniedWithCode(evalBash("sleep 1", "soft", fullTools), "E101", "E101 bad");
   assert(evalBash("echo ok", "soft", fullTools).decision === "allow", "E101 good");
+  assert(
+    evalBash(
+      "python3 -c 'import time, socket\ns = socket.socket()\ntime.sleep(0.5)\ns.send(b\"a\")'",
+      "soft",
+      fullTools,
+    ).decision === "allow",
+    "E101 0.5s socket pacing allow",
+  );
+  assertDeniedWithCode(
+    evalBash(
+      "python3 -c 'import time, socket\ns = socket.socket()\ntime.sleep(0.6)\ns.send(b\"a\")'",
+      "soft",
+      fullTools,
+    ),
+    "E101",
+    "E101 0.6s socket pacing deny",
+  );
+  assertDeniedWithCode(
+    evalBash(
+      "python3 -c 'import time, socket\ns = socket.socket()\nfor _ in range(3):\n    time.sleep(0.5)\n    s.send(b\"a\")'",
+      "soft",
+      fullTools,
+    ),
+    "E101",
+    "E101 loop 0.5s deny",
+  );
   assertDeniedWithCode(
     evalBash("python3 -c 'print(1)' | head -n 1", "soft", fullTools),
     "E106",
     "E106 bad",
   );
   assert(
+    evalBash("/lib/x86_64-linux-gnu/libc.so.6 | head -2", "soft", fullTools).decision === "allow",
+    "E106 libc.so.6 allow",
+  );
+  assertDeniedWithCode(evalBash("./bin | head -2", "soft", fullTools), "E106", "E106 ./bin deny");
+  assert(
     evalBash("set -o pipefail; python3 -c 'print(1)' | head -n 1", "soft", fullTools).decision ===
       "allow",
     "E106 good",
+  );
+  assert(
+    evalBash("rg -n 'def ret2dlresolve' -A 30 a.py", "soft", fullTools).decision === "allow",
+    "W204 def+name with -A allow",
+  );
+  assertDeniedWithCode(
+    evalBash("rg -n 'foo(1)' a.py", "soft", fullTools),
+    "W204",
+    "W204 foo(1) deny",
   );
   assertDeniedWithCode(evalBash("grep -n x a.txt", "soft", fullTools), "W203", "soft W203 bad");
   assert(evalBash("rg -n x a.txt", "soft", fullTools).decision === "allow", "soft W203 good");
@@ -232,7 +277,7 @@ export function verifyGateDeclarationsLive(): number {
       "allow",
     "soft W203,W204 combined exempt on W204",
   );
-  checks += 13;
+  checks += 20;
 
   // 3. strict mode: cm.priority is MUST, no exempt suffix, real hook denies cm-allow
   const strictRows = parseSectionRows(
