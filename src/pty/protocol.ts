@@ -12,6 +12,14 @@ export const EXIT_INTERNAL = 3;
 export const DEFAULT_MAX_LINES = 120;
 export const DEFAULT_MAX_BYTES = 8192;
 export const DEFAULT_IDLE_EXIT_MS = 600_000;
+export const DEFAULT_STEP_TIMEOUT_MS = 15_000;
+export const MAX_STEP_TIMEOUT_MS = 30_000;
+
+export function clampStepTimeoutMs(requested: number | undefined, fallbackMs: number): number {
+  const base =
+    requested !== undefined && Number.isFinite(requested) && requested > 0 ? requested : fallbackMs;
+  return Math.min(Math.max(1, Math.trunc(base)), MAX_STEP_TIMEOUT_MS);
+}
 
 export type SessionState = "ready" | "running" | "alt-screen" | "exited";
 export type SessionMode = "stream" | "alt-screen";

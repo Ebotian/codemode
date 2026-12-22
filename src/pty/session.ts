@@ -2,6 +2,7 @@ import path from "node:path";
 import { encodeKeySequence } from "./keys.ts";
 import type { ResolvedProfile } from "./profiles.ts";
 import {
+  clampStepTimeoutMs,
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
   type LogResponse,
@@ -36,8 +37,11 @@ import {
   createSessionStepMutable,
   finalizeStreamStep,
   finishSessionWaitStep,
+  resolveReadWaitOpts,
+  resolveStepTimeoutMs,
   runStreamDeltaAndMutate,
   type SessionStepEnv,
+  shouldUseNoOpSilence,
 } from "./session-steps.ts";
 import { Vt100Screen } from "./vt100.ts";
 
@@ -274,7 +278,7 @@ export class PtySession {
       0,
       {
         ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
-        timeoutMs: opts.timeoutMs ?? this.profile.defaultOpenTimeoutMs,
+        timeoutMs: resolveStepTimeoutMs(opts.timeoutMs, this.profile.defaultOpenTimeoutMs),
         idleMs: opts.idleMs ?? this.profile.idleSettleMs,
         requireInitialByte: true,
       },
@@ -298,7 +302,7 @@ export class PtySession {
     this.terminal.write(`${cleanCmd}\n`);
     const waitRes = await this.waitDelta(startCursor, {
       ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
-      timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
+      timeoutMs: resolveStepTimeoutMs(opts.timeoutMs, this.profile.defaultSendTimeoutMs),
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: true,
     });
@@ -327,11 +331,11 @@ export class PtySession {
           startCursor,
           {
             promptOverride: null,
-            timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
+            timeoutMs: resolveStepTimeoutMs(opts.timeoutMs, this.profile.defaultSendTimeoutMs),
             idleMs: opts.idleMs ?? this.profile.idleSettleMs,
             requireInitialByte: true,
             isActionDriven: true,
-            ...(opts.timeoutMs === undefined ? { noOpSilenceMs: 280 } : {}),
+            ...(shouldUseNoOpSilence(opts.timeoutMs) ? { noOpSilenceMs: 280 } : {}),
           },
           opts,
           true,
@@ -370,27 +374,28 @@ export class PtySession {
   async read(opts: StepExecOptions = {}): Promise<StepResponse> {
     const startedAt = Date.now();
     const startCursor = this.readCursor;
-    const waitMs = opts.timeoutMs ?? 300;
-    const idleMs = opts.idleMs ?? Math.min(this.profile.idleSettleMs, waitMs);
+    const { waitMs, idleMs } = resolveReadWaitOpts(opts, this.profile.idleSettleMs);
     const alreadyAtPrompt =
       this.mode === "stream" &&
       this.mutable.state === "ready" &&
       this.compiledPrompt !== null &&
       opts.expect === undefined;
+    let timedOut = false;
     if (
       !alreadyAtPrompt &&
       this.streamBuf.getCursor() === startCursor &&
       !this.ptyEof &&
       this.exitCode === null
     ) {
-      await this.waitDelta(startCursor, {
+      const waitRes = await this.waitDelta(startCursor, {
         ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
         timeoutMs: waitMs,
         idleMs,
         requireInitialByte: false,
       });
+      timedOut = waitRes.timedOut;
     }
-    return this.finishWaitStep(startedAt, this.consumeSlice(startCursor), false, false, opts);
+    return this.finishWaitStep(startedAt, this.consumeSlice(startCursor), timedOut, false, opts);
   }
 
   async sendKeys(keys: readonly string[], opts: StepExecOptions = {}): Promise<StepResponse> {
@@ -404,11 +409,11 @@ export class PtySession {
       startCursor,
       {
         promptOverride: promptRegex,
-        timeoutMs: opts.timeoutMs ?? this.profile.defaultSendTimeoutMs,
+        timeoutMs: resolveStepTimeoutMs(opts.timeoutMs, this.profile.defaultSendTimeoutMs),
         idleMs: opts.idleMs ?? this.profile.idleSettleMs,
         requireInitialByte: true,
         isActionDriven: true,
-        ...(this.mode === "alt-screen" && opts.timeoutMs === undefined
+        ...(this.mode === "alt-screen" && shouldUseNoOpSilence(opts.timeoutMs)
           ? { noOpSilenceMs: 280 }
           : {}),
       },
@@ -444,7 +449,7 @@ export class PtySession {
       startedAt,
       startCursor,
       {
-        timeoutMs: opts.timeoutMs ?? 4000,
+        timeoutMs: clampStepTimeoutMs(opts.timeoutMs, 4000),
         idleMs: opts.idleMs ?? this.profile.idleSettleMs,
         requireInitialByte: false,
       },

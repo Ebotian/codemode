@@ -45,13 +45,27 @@ function parseLineRange(
   return { ok: true, start: Number(m[1]), end: Number(m[2]) };
 }
 
+export const CM_PTY_DEFAULT_TIMEOUT_MS = 15_000;
+export const CM_PTY_MAX_TIMEOUT_MS = 30_000;
+
+export function clampCmPtyTimeoutMs(timeoutMs?: number): number {
+  if (timeoutMs === undefined || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return CM_PTY_DEFAULT_TIMEOUT_MS;
+  }
+  return Math.min(Math.max(1, Math.trunc(timeoutMs)), CM_PTY_MAX_TIMEOUT_MS);
+}
+
 function appendStepOpts(
   req: Record<string, unknown>,
   params: CmPtyInput,
   opts: { readonly withExpect: boolean; readonly withFull: boolean },
 ): void {
   if (opts.withExpect && params.expect !== undefined) req.expect = params.expect;
-  if (params.timeoutMs !== undefined) req.timeoutMs = params.timeoutMs;
+  if (params.timeoutMs !== undefined) {
+    req.timeoutMs = clampCmPtyTimeoutMs(params.timeoutMs);
+  } else {
+    req.timeoutMs = CM_PTY_DEFAULT_TIMEOUT_MS;
+  }
   if (params.idleMs !== undefined) req.idleMs = params.idleMs;
   if (params.maxLines !== undefined) req.maxLines = params.maxLines;
   if (params.maxBytes !== undefined) req.maxBytes = params.maxBytes;

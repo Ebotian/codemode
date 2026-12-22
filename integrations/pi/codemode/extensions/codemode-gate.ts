@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { CmPiClient, type PiHookPolicy, resolveBinary } from "./cm-client.ts";
 import { buildGateSection } from "./cm-gate-prompt.ts";
 import { registerCmPtyTool } from "./cm-tools.ts";
+import { checkOfflineNetGate } from "./net-gate.ts";
 import { PtySocketClient } from "./pty-socket-client.ts";
 import {
   checkBashShouldUsePty,
@@ -210,6 +211,22 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
     }
     if ((toolName === "write" || toolName === "edit") && !hasRoConstraint()) {
       return undefined;
+    }
+
+    if (toolName === "bash" && process.env.CM_NET_GATE !== "off") {
+      const rawCmd =
+        typeof event.input?.command === "string"
+          ? event.input.command
+          : typeof event.input?.cmd === "string"
+            ? event.input.cmd
+            : "";
+      const netBlock = checkOfflineNetGate(rawCmd);
+      if (netBlock !== null) {
+        if (ctx.hasUI) {
+          ctx.ui.notify(`cm gate blocked bash [${netBlock.code}]`, "warning");
+        }
+        return { block: true, reason: JSON.stringify(netBlock) };
+      }
     }
 
     const decision = await client.evaluate({

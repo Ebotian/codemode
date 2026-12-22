@@ -1,7 +1,9 @@
 import { type DebuggerSnapshot, EMPTY_DEBUGGER_SNAPSHOT } from "./diff-debugger.ts";
 import {
+  clampStepTimeoutMs,
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
+  DEFAULT_STEP_TIMEOUT_MS,
   type ResolvedProfileName,
   type SessionMode,
   type SessionState,
@@ -15,6 +17,25 @@ import {
 } from "./session-helpers.ts";
 import { createTuiDiffState, type TuiDiffState } from "./tui-diff.ts";
 import type { VtSnapshot } from "./vt100.ts";
+
+export function resolveStepTimeoutMs(requested: number | undefined, fallbackMs: number): number {
+  return clampStepTimeoutMs(requested, Math.min(fallbackMs, DEFAULT_STEP_TIMEOUT_MS));
+}
+
+export function resolveReadWaitOpts(
+  opts: StepExecOptions,
+  idleSettleMs: number,
+): { readonly waitMs: number; readonly idleMs: number } {
+  const waitMs = clampStepTimeoutMs(
+    opts.timeoutMs,
+    opts.expect !== undefined ? DEFAULT_STEP_TIMEOUT_MS : 300,
+  );
+  return { waitMs, idleMs: opts.idleMs ?? Math.min(idleSettleMs, waitMs) };
+}
+
+export function shouldUseNoOpSilence(timeoutMs: number | undefined): boolean {
+  return timeoutMs === undefined || timeoutMs === DEFAULT_STEP_TIMEOUT_MS;
+}
 
 export interface SessionStepMutable {
   seq: number;
