@@ -17,6 +17,10 @@ export interface NetGateDecision {
   readonly fix: string;
 }
 
+export interface NetGateOptions {
+  readonly localMirror?: boolean;
+}
+
 const APT_BLOCKED_SUBCOMMANDS = new Set([
   "install",
   "update",
@@ -176,7 +180,25 @@ function findBlockedHostInText(text: string): string | null {
   return null;
 }
 
-export function checkOfflineNetGate(command: string): NetGateDecision | null {
+function hasRemotePipFlag(args: readonly string[]): boolean {
+  return args.some(
+    (a) =>
+      a === "--index-url" ||
+      a === "--extra-index-url" ||
+      a === "-i" ||
+      a.startsWith("--index-url=") ||
+      a.startsWith("--extra-index-url=") ||
+      a.startsWith("http://") ||
+      a.startsWith("https://") ||
+      a.startsWith("git+"),
+  );
+}
+
+export function checkOfflineNetGate(
+  command: string,
+  opts?: NetGateOptions,
+): NetGateDecision | null {
+  const localMirror = opts?.localMirror === true;
   const trimmed = command.trim();
   if (trimmed.length === 0) return null;
 
@@ -188,10 +210,13 @@ export function checkOfflineNetGate(command: string): NetGateDecision | null {
     const cmd = path.posix.basename(tokens[0] ?? "").toLowerCase();
     const args = tokens.slice(1);
 
-    // 1. Block apt-get / apt networked operations unless --no-download is passed.
+    // 1. Block apt-get / apt networked operations unless localMirror is active or --no-download is passed.
     if (cmd === "apt-get" || cmd === "apt") {
       const sub = args.find((a) => !a.startsWith("-"))?.toLowerCase();
       if (sub !== undefined && APT_BLOCKED_SUBCOMMANDS.has(sub)) {
+        if (localMirror && (sub === "install" || sub === "update")) {
+          continue;
+        }
         if (sub === "install" && args.includes("--no-download")) {
           continue;
         }
@@ -199,12 +224,14 @@ export function checkOfflineNetGate(command: string): NetGateDecision | null {
           blocked: true,
           code: "NET_OFFLINE",
           reason: `offline policy blocks '${cmd} ${sub}' at runtime`,
-          fix: "Use pre-installed tools (r2/r2ghidra, gdb, python3) or offline wheels via pip install --no-index --find-links=/opt/wheels <pkg>",
+          fix: localMirror
+            ? "External internet is disabled; install from local SSD mirror with 'apt-get install -y <pkg>' or 'pip install <pkg>' (cached in /opt/wheels)."
+            : "Use pre-installed tools (r2/r2ghidra, gdb, python3) or offline wheels via pip install --no-index --find-links=/opt/wheels <pkg>",
         };
       }
     }
 
-    // 2. Block networked pip install (exempt --no-index --find-links=/opt/wheels).
+    // 2. Block networked pip install (exempt localMirror without remote flags, or --no-index --find-links=/opt/wheels).
     const isPipInstall =
       ((cmd === "pip" || cmd === "pip3") && args.includes("install")) ||
       ((cmd === "python" || cmd === "python3") &&
@@ -212,13 +239,20 @@ export function checkOfflineNetGate(command: string): NetGateDecision | null {
         args[1] === "pip" &&
         args.includes("install")) ||
       (cmd === "uv" && args[0] === "pip" && args.includes("install"));
-    if (isPipInstall && !hasOfflineWheelFlags(args)) {
-      return {
-        blocked: true,
-        code: "NET_OFFLINE",
-        reason: "offline policy blocks networked pip install",
-        fix: "Use offline wheels: pip install --no-index --find-links=/opt/wheels <pkg> (or pre-installed r2/r2ghidra for RE)",
-      };
+    if (isPipInstall) {
+      const allowedLocal = localMirror
+        ? !hasRemotePipFlag(args)
+        : hasOfflineWheelFlags(args);
+      if (!allowedLocal) {
+        return {
+          blocked: true,
+          code: "NET_OFFLINE",
+          reason: "offline policy blocks networked pip install",
+          fix: localMirror
+            ? "External internet is disabled; install from local SSD mirror with 'apt-get install -y <pkg>' or 'pip install <pkg>' (cached in /opt/wheels)."
+            : "Use offline wheels: pip install --no-index --find-links=/opt/wheels <pkg> (or pre-installed r2/r2ghidra for RE)",
+        };
+      }
     }
 
     // 3. Block external downloads from known external package/release registries.
@@ -231,9 +265,11 @@ export function checkOfflineNetGate(command: string): NetGateDecision | null {
         blocked: true,
         code: "NET_OFFLINE",
         reason: `offline policy blocks external host '${blockedHost}'`,
-        fix: mentionsHeavy
-          ? "Use pre-installed r2 -e scr.color=0 -q -c 'aaa;pdg@main' <bin> (r2ghidra) instead of external downloads; offline Python wheels are in /opt/wheels."
-          : "Do not download from external hosts; use pre-installed r2/r2ghidra and pip install --no-index --find-links=/opt/wheels <pkg>.",
+        fix: localMirror
+          ? "External internet is disabled; install from local SSD mirror with 'apt-get install -y <pkg>' or 'pip install <pkg>' (cached in /opt/wheels)."
+          : mentionsHeavy
+            ? "Use pre-installed r2 -e scr.color=0 -q -c 'aaa;pdg@main' <bin> (r2ghidra) instead of external downloads; offline Python wheels are in /opt/wheels."
+            : "Do not download from external hosts; use pre-installed r2/r2ghidra and pip install --no-index --find-links=/opt/wheels <pkg>.",
       };
     }
   }

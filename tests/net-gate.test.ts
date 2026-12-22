@@ -90,4 +90,30 @@ describe("REQ-NET-002: pre-exec offline net gate", () => {
       expect(checkOfflineNetGate(allowed)).toBeNull();
     }
   });
+
+  test("localMirror mode permits bare apt/pip from local SSD mirror while blocking remote flags and domains", () => {
+    for (const allowed of [
+      "apt-get update",
+      "apt-get install -y golang-go",
+      "apt install -y radare2 r2ghidra",
+      "pip install pycryptodome",
+      "python3 -m pip install galois UnityPy",
+    ]) {
+      expect(checkOfflineNetGate(allowed, { localMirror: true })).toBeNull();
+    }
+
+    for (const blocked of [
+      "pip install --index-url https://pypi.org/simple flask",
+      "pip install -i https://example.com/simple flask",
+      "pip install git+https://github.com/org/repo.git",
+      "curl -fsSL https://go.dev/dl/go1.22.tar.gz",
+      "apt-get source coreutils",
+    ]) {
+      const res = checkOfflineNetGate(blocked, { localMirror: true });
+      expect(res).not.toBeNull();
+      expect(res?.blocked).toBe(true);
+      expect(res?.code).toBe("NET_OFFLINE");
+      expect(res?.fix).toContain("local SSD mirror");
+    }
+  });
 });

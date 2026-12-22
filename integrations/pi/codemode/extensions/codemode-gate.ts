@@ -220,7 +220,9 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
           : typeof event.input?.cmd === "string"
             ? event.input.cmd
             : "";
-      const netBlock = checkOfflineNetGate(rawCmd);
+      const netBlock = checkOfflineNetGate(rawCmd, {
+        localMirror: process.env.CM_OFFLINE_LOCAL_MIRROR === "1",
+      });
       if (netBlock !== null) {
         if (ctx.hasUI) {
           ctx.ui.notify(`cm gate blocked bash [${netBlock.code}]`, "warning");
