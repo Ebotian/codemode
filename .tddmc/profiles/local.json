@@ -20,7 +20,7 @@
   "requires": {
     "unit": {
       "kind": "tested",
-      "pin": "5243d8e7eb9962854d4c770a174aab4f0f77132f42ad5c9ff7c0bf20f8046268"
+      "pin": "8d562f13ebc17254209624eb67249022595e79f308516f13ee3bbdfedd5e46cc"
     }
   },
   "schema": 1
