@@ -63,7 +63,7 @@ export function makeSpan(c: LexCursor, sl: number, sc: number, el: number, ec: n
     startLine: sl,
     startCol: sc,
     endLine: el,
-    endCol: Math.max(sc, ec),
+    endCol: el === sl ? Math.max(sc, ec) : ec,
   };
 }
 

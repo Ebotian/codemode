@@ -26,7 +26,7 @@
   reqs: ("REQ-FIX-001", "REQ-FIX-002"),
   modules: ("mod.autofix_admit", "mod.shell_autofix"),
   deps: ("TODO-001",),
-  status: "pending",
+  status: "verified",
 )
 
 #todo(

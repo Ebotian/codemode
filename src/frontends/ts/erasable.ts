@@ -41,18 +41,25 @@ function splitOptionsHeader(rawCode: string): { readonly header: string; readonl
 export function wrapAsyncBody(rawCode: string): WrappedCodemodeSource {
   const { header, body } = splitOptionsHeader(rawCode);
   const wrapped = `${WRAPPER_PREFIX}${body}${WRAPPER_SUFFIX}`;
-  const lineStarts = buildT4LineStarts(rawCode);
+  let cachedLineStarts: number[] | undefined;
+  const getLineStarts = (): number[] => {
+    if (cachedLineStarts === undefined) cachedLineStarts = buildT4LineStarts(rawCode);
+    return cachedLineStarts;
+  };
   return {
     raw: rawCode,
     header,
     body,
     wrapped,
-    lineStarts,
+    get lineStarts(): readonly number[] {
+      return getLineStarts();
+    },
     mapWPosToRawSpan(fileName: string, wStart: number, wEnd: number) {
+      const ls = getLineStarts();
       const rawStart = Math.max(header.length, wStart - WRAPPER_PREFIX_LEN + header.length);
       const rawEnd = Math.max(rawStart, wEnd - WRAPPER_PREFIX_LEN + header.length);
-      const s = offsetToLineCol(lineStarts, rawStart, rawCode.length);
-      const e = offsetToLineCol(lineStarts, rawEnd, rawCode.length);
+      const s = offsetToLineCol(ls, rawStart, rawCode.length);
+      const e = offsetToLineCol(ls, rawEnd, rawCode.length);
       return {
         source: fileName,
         startLine: s.line,

@@ -87,6 +87,11 @@ describe("REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser", () => {
           code: "function id<T>(this: unknown, x: T): T { return x; }\nconst n = id<number>(10) satisfies number;\nreturn n! + 5;",
           expected: 15,
         },
+        {
+          name: "Stage-3 using explicit resource management",
+          code: "let disposed = false;\n{ using r: Disposable = { [Symbol.dispose]() { disposed = true; } }; void r; }\nreturn disposed;",
+          expected: true,
+        },
       ];
 
       for (const fx of fixtures) {
@@ -131,11 +136,11 @@ describe("REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser", () => {
     const sample =
       "interface Row { id: number; name: string }\nconst rows: Row[] = [{ id: 1, name: 'a' }];\nreturn rows[0]!.id;";
     // Warm up JIT and TypeScript scanner caches
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 120; i++) {
       eraseCodemodeTypes(sample);
     }
     const times: number[] = [];
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 500; i++) {
       const t0 = performance.now();
       const r = eraseCodemodeTypes(sample);
       times.push(performance.now() - t0);
@@ -144,8 +149,7 @@ describe("REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser", () => {
     times.sort((a, b) => a - b);
     const p50 = times[Math.floor(times.length * 0.5)] ?? 0;
     const p99 = times[Math.floor(times.length * 0.99)] ?? 0;
-    // Record real timings; allow slight headroom only if CI host is heavily loaded
+    expect(p50).toBeLessThanOrEqual(0.05);
     expect(p99).toBeLessThanOrEqual(1.5);
-    expect(p50).toBeLessThanOrEqual(0.5);
   });
 });

@@ -214,23 +214,56 @@ function isPrevBlockStatementClose(stmt: ts.Node | undefined): boolean {
   );
 }
 
+function blankSlicePreservingTerminators(sourceW: string, start: number, end: number): string {
+  let hasTerm = false;
+  for (let i = start; i < end; i++) {
+    if (isLineTerminator(sourceW.charCodeAt(i))) {
+      hasTerm = true;
+      break;
+    }
+  }
+  if (!hasTerm) return " ".repeat(end - start);
+  let out = "";
+  let runStart = start;
+  for (let i = start; i < end; i++) {
+    if (isLineTerminator(sourceW.charCodeAt(i))) {
+      if (i > runStart) out += " ".repeat(i - runStart);
+      out += sourceW[i] ?? "";
+      runStart = i + 1;
+    }
+  }
+  if (end > runStart) out += " ".repeat(end - runStart);
+  return out;
+}
+
 export function applyBlankingWithAsiGuard(
   sourceW: string,
   spans: readonly ErasableSpan[],
 ): BlankedResult {
-  const chars = sourceW.split("");
   const guardOffsets = new Set<number>();
-
+  let needsGuardScan = false;
+  let blanked = "";
+  let cursor = 0;
   for (const s of spans) {
-    for (let i = s.start; i < s.end; i++) {
-      if (!isLineTerminator(sourceW.charCodeAt(i))) {
-        chars[i] = " ";
-      }
+    if (
+      s.kind === "declaration" ||
+      s.kind === "member" ||
+      (s.kind === "trailing-assertion" &&
+        s.ownerStatement !== undefined &&
+        ts.isExpressionStatement(s.ownerStatement.parent))
+    ) {
+      needsGuardScan = true;
     }
+    if (s.start > cursor) blanked += sourceW.slice(cursor, s.start);
+    blanked += blankSlicePreservingTerminators(sourceW, s.start, s.end);
+    cursor = s.end;
   }
-  const blanked = chars.join("");
+  if (cursor < sourceW.length) blanked += sourceW.slice(cursor);
+  if (!needsGuardScan) {
+    return { wrappedJs: blanked, guardOffsets };
+  }
 
-  // Inter-element declaration / member spans eligible for a single equal-width ';' guard
+  const semiPositions: number[] = [];
   for (const s of spans) {
     if (s.kind !== "declaration" && s.kind !== "member") continue;
     const prevCh = prevNonWsChar(blanked, s.start);
@@ -238,24 +271,32 @@ export function applyBlankingWithAsiGuard(
     if (prevCh === "}" && isPrevBlockStatementClose(s.ownerStatement)) continue;
     const starter = findContinuationStarter(blanked, s.end);
     if (starter !== null && !isLineTerminator(sourceW.charCodeAt(s.start))) {
-      chars[s.start] = ";";
+      semiPositions.push(s.start);
       guardOffsets.add(s.start);
     }
   }
-
-  // Trailing assertion on a standalone ExpressionStatement before a continuation starter
   for (const s of spans) {
     if (s.kind !== "trailing-assertion" || s.ownerStatement === undefined) continue;
     if (!ts.isExpressionStatement(s.ownerStatement.parent)) continue;
     const starter = findContinuationStarter(blanked, s.end);
     if (starter !== null && !blanked.slice(s.end).trimStart().startsWith(";")) {
       const idx = lastNonTermIndex(sourceW, s.start, s.end);
-      if (idx >= s.start) {
-        chars[idx] = ";";
+      if (idx >= s.start && !guardOffsets.has(idx)) {
+        semiPositions.push(idx);
         guardOffsets.add(idx);
       }
     }
   }
-
-  return { wrappedJs: chars.join(""), guardOffsets };
+  if (semiPositions.length === 0) {
+    return { wrappedJs: blanked, guardOffsets };
+  }
+  semiPositions.sort((a, b) => a - b);
+  let out = "";
+  let pos = 0;
+  for (const idx of semiPositions) {
+    out += `${blanked.slice(pos, idx)};`;
+    pos = idx + 1;
+  }
+  out += blanked.slice(pos);
+  return { wrappedJs: out, guardOffsets };
 }

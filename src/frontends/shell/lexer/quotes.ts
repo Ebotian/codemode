@@ -48,10 +48,52 @@ function readDollarSingleQuoted(c: LexCursor): { readonly raw: string; readonly 
       if (atEof(c)) break;
       const esc = advance(c);
       raw += esc;
-      if (esc === "n") value += "\n";
+      if (esc === "a") value += "\x07";
+      else if (esc === "b") value += "\b";
+      else if (esc === "e" || esc === "E") value += "\x1b";
+      else if (esc === "f") value += "\f";
+      else if (esc === "n") value += "\n";
       else if (esc === "r") value += "\r";
       else if (esc === "t") value += "\t";
-      else value += esc;
+      else if (esc === "v") value += "\v";
+      else if (esc === "\\" || esc === "'" || esc === '"' || esc === "?") value += esc;
+      else if (esc === "x") {
+        let hex = "";
+        for (let k = 0; k < 2 && /[0-9A-Fa-f]/.test(peek(c)); k++) {
+          const d = advance(c);
+          raw += d;
+          hex += d;
+        }
+        value += hex.length > 0 ? String.fromCharCode(Number.parseInt(hex, 16)) : "\\x";
+      } else if (esc === "u" || esc === "U") {
+        const maxDigits = esc === "u" ? 4 : 8;
+        let hex = "";
+        for (let k = 0; k < maxDigits && /[0-9A-Fa-f]/.test(peek(c)); k++) {
+          const d = advance(c);
+          raw += d;
+          hex += d;
+        }
+        if (hex.length > 0) {
+          const cp = Number.parseInt(hex, 16);
+          value += cp <= 0x10ffff ? String.fromCodePoint(cp) : `\\${esc}${hex}`;
+        } else {
+          value += `\\${esc}`;
+        }
+      } else if (esc === "c" && !atEof(c)) {
+        const ctrl = advance(c);
+        raw += ctrl;
+        value += String.fromCharCode(ctrl.charCodeAt(0) & 0x1f);
+      } else if (/[0-7]/.test(esc)) {
+        let oct = esc;
+        for (let k = 0; k < 2 && /[0-7]/.test(peek(c)); k++) {
+          const d = advance(c);
+          raw += d;
+          oct += d;
+        }
+        value += String.fromCharCode(Number.parseInt(oct, 8) & 0xff);
+      } else {
+        value += `\\${esc}`;
+      }
     } else {
       value += ch;
     }

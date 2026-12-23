@@ -93,10 +93,22 @@ function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
-interface ProjectedChild {
-  readonly kind: ts.SyntaxKind;
-  readonly node: ts.Node;
-  readonly text?: string;
+function nodeTextIfLeaf(node: ts.Node): string | undefined {
+  switch (node.kind) {
+    case ts.SyntaxKind.Identifier:
+    case ts.SyntaxKind.PrivateIdentifier:
+    case ts.SyntaxKind.StringLiteral:
+    case ts.SyntaxKind.NumericLiteral:
+    case ts.SyntaxKind.BigIntLiteral:
+    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
+    case ts.SyntaxKind.RegularExpressionLiteral:
+    case ts.SyntaxKind.TemplateHead:
+    case ts.SyntaxKind.TemplateMiddle:
+    case ts.SyntaxKind.TemplateTail:
+      return (node as ts.LiteralLikeNode | ts.Identifier | ts.PrivateIdentifier).text;
+    default:
+      return undefined;
+  }
 }
 
 function getEffectiveFirstTokenStart(node: ts.Node, sf: ts.SourceFile): number {
@@ -116,11 +128,11 @@ function getEffectiveFirstTokenStart(node: ts.Node, sf: ts.SourceFile): number {
         return unwrapped.asteriskToken?.getStart(sf) ?? unwrapped.name.getStart(sf);
       }
       if (ts.isClassDeclaration(unwrapped) || ts.isFunctionDeclaration(unwrapped)) {
-        const kw = ts.isClassDeclaration(unwrapped)
-          ? ts.SyntaxKind.ClassKeyword
-          : ts.SyntaxKind.FunctionKeyword;
-        for (const ch of unwrapped.getChildren(sf)) {
-          if (ch.kind === kw) return ch.getStart(sf);
+        const lastMod = mods[mods.length - 1];
+        if (lastMod !== undefined) {
+          const kwText = ts.isClassDeclaration(unwrapped) ? "class" : "function";
+          const kwPos = sf.text.indexOf(kwText, lastMod.getEnd());
+          if (kwPos >= 0) return kwPos;
         }
       }
     }
@@ -133,8 +145,8 @@ function collectRuntimeChildren(
   isTs: boolean,
   guardOffsets: ReadonlySet<number>,
   sf: ts.SourceFile,
-): ProjectedChild[] {
-  const out: ProjectedChild[] = [];
+): ts.Node[] {
+  const out: ts.Node[] = [];
   const push = (child: ts.Node): void => {
     const unwrapped = isTs ? unwrapTypeWrapper(child) : child;
     if (isTs && isTypeOnlyNode(unwrapped)) return;
@@ -149,20 +161,7 @@ function collectRuntimeChildren(
     if (ts.isNamedExports(unwrapped) && isTs && unwrapped.elements.every((el) => el.isTypeOnly)) {
       return;
     }
-    const text =
-      ts.isIdentifier(unwrapped) ||
-      ts.isPrivateIdentifier(unwrapped) ||
-      ts.isStringLiteral(unwrapped) ||
-      ts.isNumericLiteral(unwrapped) ||
-      ts.isBigIntLiteral(unwrapped) ||
-      ts.isNoSubstitutionTemplateLiteral(unwrapped) ||
-      ts.isRegularExpressionLiteral(unwrapped) ||
-      ts.isTemplateHead(unwrapped) ||
-      ts.isTemplateMiddle(unwrapped) ||
-      ts.isTemplateTail(unwrapped)
-        ? unwrapped.text
-        : undefined;
-    out.push({ kind: unwrapped.kind, node: unwrapped, ...(text !== undefined ? { text } : {}) });
+    out.push(unwrapped);
   };
 
   if (ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node)) {
@@ -356,13 +355,14 @@ function compareProjectedNodes(
     const tc = tsChildren[i];
     const jc = jsChildren[i];
     if (tc === undefined || jc === undefined) continue;
-    if (tc.text !== undefined && tc.text !== jc.text) {
+    const tText = nodeTextIfLeaf(tc);
+    if (tText !== undefined && tText !== nodeTextIfLeaf(jc)) {
       return {
         ok: false,
-        reason: `token text mismatch at ${tc.node.getStart(tsSf)}: TS=${tc.text} JS=${jc.text ?? ""}`,
+        reason: `token text mismatch at ${tc.getStart(tsSf)}: TS=${tText} JS=${nodeTextIfLeaf(jc) ?? ""}`,
       };
     }
-    const sub = compareProjectedNodes(tc.node, jc.node, tsSf, jsSf, guardOffsets, true);
+    const sub = compareProjectedNodes(tc, jc, tsSf, jsSf, guardOffsets, true);
     if (!sub.ok) return sub;
   }
   return { ok: true };
@@ -377,7 +377,7 @@ export function checkRuntimeAstBijection(
     "codemode.js",
     jsSourceW,
     ts.ScriptTarget.ESNext,
-    true,
+    false,
     ts.ScriptKind.JS,
   );
   const jsErrors = getParseDiagnostics(jsSf);

@@ -66,3 +66,51 @@
   status: "pass",
   metrics: (tests_pass: 16, tests_fail: 0, asserts: 106),
 )
+
+#probe-run(
+  id: "PR-006",
+  ts: "20261223T130446Z",
+  seq: 0,
+  targets: ("REQ-FIX-001", "TODO-002"),
+  tier: "fv",
+  cmd: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/disjoint-patch-splice.smt2 --expect-unsat 3",
+  probe-rev: 10,
+  status: "pass",
+  metrics: (unsat_queries: 3, z3_version: "4.16.0"),
+)
+
+#probe-run(
+  id: "PR-007",
+  ts: "20261223T130446Z",
+  seq: 1,
+  targets: ("REQ-FIX-001", "TODO-002"),
+  tier: "live",
+  cmd: "bun test tests/core/autofix-shell.test.ts",
+  probe-rev: 10,
+  status: "pass",
+  metrics: (tests_pass: 7, tests_fail: 0, asserts: 37),
+)
+
+#probe-run(
+  id: "PR-008",
+  ts: "20261223T130446Z",
+  seq: 2,
+  targets: ("REQ-FIX-002", "TODO-002"),
+  tier: "fv",
+  cmd: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/veto-lattice-non-escape.smt2 --expect-unsat 2",
+  probe-rev: 5,
+  status: "pass",
+  metrics: (unsat_queries: 2, z3_version: "4.16.0"),
+)
+
+#probe-run(
+  id: "PR-009",
+  ts: "20261223T130446Z",
+  seq: 3,
+  targets: ("REQ-FIX-002", "TODO-002"),
+  tier: "live",
+  cmd: "bun test tests/core/autofix-redlines.test.ts",
+  probe-rev: 5,
+  status: "pass",
+  metrics: (tests_pass: 3, tests_fail: 0, asserts: 30),
+)
