@@ -150,3 +150,75 @@
   status: "pass",
   metrics: (tests_pass: 3, tests_fail: 0, asserts: 17),
 )
+
+#probe-run(
+  id: "PR-013",
+  ts: "20261223T131444Z",
+  seq: 0,
+  targets: ("REQ-TOP-001", "TODO-004"),
+  tier: "fv",
+  cmd: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/topology-dag-bounds.smt2 --expect-unsat 2",
+  probe-rev: 5,
+  status: "pass",
+  metrics: (unsat_queries: 2, z3_version: "4.16.0"),
+)
+
+#probe-run(
+  id: "PR-014",
+  ts: "20261223T131444Z",
+  seq: 1,
+  targets: ("REQ-TOP-001", "TODO-004"),
+  tier: "live",
+  cmd: "bun test tests/core/topology-drift.test.ts",
+  probe-rev: 5,
+  status: "pass",
+  metrics: (tests_pass: 3, tests_fail: 0, asserts: 18, witness_src_imports: 0, cross_ipc_edges: 0),
+)
+
+#probe-run(
+  id: "PR-015",
+  ts: "20261223T131444Z",
+  seq: 2,
+  targets: ("REQ-VER-001", "TODO-004"),
+  tier: "fv",
+  cmd: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/replay-partition-and-pipefail.smt2 --expect-unsat 3",
+  probe-rev: 10,
+  status: "pass",
+  metrics: (unsat_queries: 3, z3_version: "4.16.0"),
+)
+
+#probe-run(
+  id: "PR-016",
+  ts: "20261223T131444Z",
+  seq: 3,
+  targets: ("REQ-VER-001", "TODO-004"),
+  tier: "live",
+  cmd: "bun run scripts/verify/pi/autofix-replay.ts",
+  probe-rev: 10,
+  status: "pass",
+  metrics: (s_verified: "53/53", lift_pct: 100, live_positives_verified: 12, fault_injections_rejected: 7, pipe_byte_diffs: 0, pty_byte_diffs: 0, total_ms: 1070.5),
+)
+
+#probe-run(
+  id: "PR-017",
+  ts: "20261223T131444Z",
+  seq: 4,
+  targets: ("REQ-VER-002", "TODO-004"),
+  tier: "live",
+  cmd: "bun test tests/core/autofix-oracles-pty.test.ts",
+  probe-rev: 2,
+  status: "pass",
+  metrics: (tests_pass: 4, tests_fail: 0, asserts: 14, live_w203_pairs: 12, pty_grep_combos: 24, e106_pairs: 4, negative_fixtures: 32),
+)
+
+#probe-run(
+  id: "PR-018",
+  ts: "20261223T131539Z",
+  seq: 0,
+  targets: ("REQ-VER-001", "TODO-004"),
+  tier: "regression",
+  cmd: "bun run check",
+  probe-rev: 10,
+  status: "pass",
+  metrics: (tests_pass: 134, tests_fail: 0, asserts: 26709),
+)

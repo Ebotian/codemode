@@ -136,7 +136,7 @@ describe("REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser", () => {
     const sample =
       "interface Row { id: number; name: string }\nconst rows: Row[] = [{ id: 1, name: 'a' }];\nreturn rows[0]!.id;";
     // Warm up JIT and TypeScript scanner caches
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 400; i++) {
       eraseCodemodeTypes(sample);
     }
     const times: number[] = [];

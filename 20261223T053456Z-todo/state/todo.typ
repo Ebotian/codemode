@@ -44,5 +44,5 @@
   reqs: ("REQ-TOP-001", "REQ-VER-001", "REQ-VER-002"),
   modules: ("mod.verify_witness", "mod.verify_oracles", "mod.verify_replay"),
   deps: ("TODO-003",),
-  status: "pending",
+  status: "verified",
 )
