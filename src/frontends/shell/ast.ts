@@ -1,4 +1,4 @@
-import type { SourceSpan } from "../../core/diagnostic.ts";
+import type { SourceSpan } from "../../core/diagnostics/diagnostic.ts";
 
 export interface CommandSubst {
   readonly raw: string;

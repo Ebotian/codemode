@@ -81,8 +81,8 @@ function main(): number {
     { label: "typecheck (tsc --noEmit)", argv: ["bun", "run", "typecheck"] },
     { label: "format & lint (biome check src test scripts)", argv: ["bun", "run", "lint:biome"] },
     {
-      label: "format & lint Pi extension (biome check integrations/pi/codemode/extensions)",
-      argv: ["bunx", "biome", "check", "integrations/pi/codemode/extensions"],
+      label: "format & lint tests and Pi extension (biome check tests integrations/pi/codemode)",
+      argv: ["bunx", "biome", "check", "tests", "integrations/pi/codemode"],
     },
     { label: "build binaries (dist/cm + dist/cm-pty)", argv: ["bun", "run", "build"] },
     { label: "cm --selftest", argv: [path.join(ROOT_DIR, "dist/cm"), "--selftest"] },
@@ -97,18 +97,19 @@ function main(): number {
       argv: [path.join(ROOT_DIR, "dist/cm"), "lint", "src", "test", "scripts", "--strict"],
     },
     {
-      label: "Pi extension strict lint (cm lint integrations/pi/codemode/extensions --strict)",
+      label: "Tests & Pi extension strict lint (cm lint tests integrations/pi/codemode --strict)",
       argv: [
         path.join(ROOT_DIR, "dist/cm"),
         "lint",
-        "integrations/pi/codemode/extensions",
+        "tests",
+        "integrations/pi/codemode",
         "--strict",
       ],
     },
     { label: "unit & integration tests (bun test)", argv: ["bun", "test"] },
     {
-      label: "declaration & fix verbatim parity (bun run scripts/verify-declarations.ts)",
-      argv: ["bun", "run", "scripts/verify-declarations.ts"],
+      label: "declaration & fix verbatim parity (bun run scripts/verify/declarations/run.ts)",
+      argv: ["bun", "run", "scripts/verify/declarations/run.ts"],
     },
   ];
 

@@ -1,4 +1,4 @@
-import type { SourceSpan } from "../../core/diagnostic.ts";
+import type { SourceSpan } from "../../core/diagnostics/diagnostic.ts";
 import type {
   Assignment,
   ListItem,
@@ -21,7 +21,7 @@ import {
   parseIf,
   parseSubshell,
   parseWhileOrUntil,
-} from "./parser-compound.ts";
+} from "./parser/compound.ts";
 
 const COMPOUND_END_KEYWORDS = new Set(["done", "fi", "esac", "then", "elif", "else", "do", "}"]);
 

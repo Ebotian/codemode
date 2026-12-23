@@ -15,8 +15,8 @@ import {
   type ToolPriorityHookGate,
   type ToolPriorityMode,
   validateToolPrioritySection,
-} from "./config-tool-priority.ts";
-import type { ResolvedSeverity } from "./diagnostic.ts";
+} from "./config/tool-priority.ts";
+import type { ResolvedSeverity } from "./diagnostics/diagnostic.ts";
 
 export type {
   CustomToolIntent,

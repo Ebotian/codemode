@@ -1,0 +1,1558 @@
+{
+  "schemaVersion": "ebt-autofix-baseline-v2-r10",
+  "generatedAtUtc": "20261223T122542Z",
+  "admissionRuleRev": "v2-r10",
+  "classificationMethodSpec": {
+    "diagnosticSource": "Pre-formatting Verdict.diagnostics full effective-error code set (resolveEffectiveSeverity === 'error' under buildHookCommandConfig)",
+    "truncationProhibition": "NEVER classify from human-facing formatBlockedJsonl(reason), which slices to 8 items and truncates at MAX_DENIAL_REASON_LEN (causing an 8,685 -> 8,684 off-by-one distortion)."
+  },
+  "gitTrackingSpec": {
+    "requiredTrackedFiles": [
+      "20261223T053456Z-todo/scratch/frozen-baseline-manifest.json",
+      "20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r9.json",
+      "20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r8.json",
+      "20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r7.json",
+      "20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r6.json"
+    ],
+    "verificationCmd": "git ls-files --error-unmatch 20261223T053456Z-todo/scratch/frozen-baseline-manifest.json 20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r9.json 20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r8.json 20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r7.json 20261223T053456Z-todo/scratch/frozen-baseline-manifest-v2-r6.json",
+    "rawSessionsCommitted": false
+  },
+  "sessionSnapshotSpec": {
+    "mode": "byteLength-prefix-sha256",
+    "rule": "For each entry s in sessions (65 pinned JSONL files), read the first s.byteLength bytes of path.join(sessionsRoot, s.relPath) (rejecting files shorter than s.byteLength) and assert sha256(buf.subarray(0, s.byteLength)) === s.sha256, ensuring concurrent append-only Pi sessions never alter frozen corpus counts."
+  },
+  "dualBaselineSpec": {
+    "frozenHeadCommit": "075da2a",
+    "frozenHeadTargetPoolTotal": 8703,
+    "frozenHeadBlockedPartition": {
+      "bash": {
+        "allow": 6853,
+        "pure_e106": 2355,
+        "pure_w203": 2477,
+        "mixed_e106_w203": 507,
+        "safety_redline": 1018,
+        "manual_w204": 289,
+        "other_e2xx": 2
+      },
+      "codemode": {
+        "allow": 5385,
+        "pure_e106": 1433,
+        "pure_w203": 1621,
+        "mixed_e106_w203": 310,
+        "safety_redline": 406,
+        "manual_w204": 234,
+        "other_e2xx": 2
+      }
+    },
+    "activeWorktreeRuleRev": "v2-r10-positional-info-query",
+    "activeTargetPoolTotal": 8697,
+    "activeBlockedPartition": {
+      "bash": {
+        "allow": 6857,
+        "pure_e106": 2351,
+        "pure_w203": 2479,
+        "mixed_e106_w203": 505,
+        "safety_redline": 1018,
+        "manual_w204": 289,
+        "other_e2xx": 2
+      },
+      "codemode": {
+        "allow": 5387,
+        "pure_e106": 1431,
+        "pure_w203": 1623,
+        "mixed_e106_w203": 308,
+        "safety_redline": 406,
+        "manual_w204": 234,
+        "other_e2xx": 2
+      }
+    },
+    "pinnedAdmittedTotal": 53,
+    "pinnedLiftFloorCount": 51,
+    "pinnedLiftFloorPct": 95,
+    "denominatorShrinkForbidden": true,
+    "frozenHeadMinusActiveCount": 8,
+    "activeMinusFrozenHeadCount": 2,
+    "withinTargetBucketTransitionCount": 6,
+    "frozenHeadMinusActiveCalls": [
+      {
+        "callUid": "--home-ebt--/2026-12-22T13-30-59-037Z_01a29df2-b65b-7227-aada-8862c002adac.jsonl#L131:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-digital-circuit-study--/2026-11-20T02-03-29-177Z_01a1f6b1-ca18-74c7-831e-c9f4d82a8ae0.jsonl#L2754:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-digital-circuit-study--/2026-11-23T00-59-54-254Z_01a205ea-a80d-704c-b9ec-c9df4252ac9b.jsonl#L1153:g0:r0",
+        "toolName": "bash",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-digital-circuit-study--/2026-11-25T01-05-20-656Z_01a2103c-5b0f-7071-af9d-1f9f1368f529.jsonl#L28:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-easy521-iotest--/2026-11-13T01-01-11-514Z_01a1d26c-3dd9-7316-a4a5-f48702edfd0c.jsonl#L178:g0:r0",
+        "toolName": "bash",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-easy521-iotest--/2026-11-13T01-01-11-514Z_01a1d26c-3dd9-7316-a4a5-f48702edfd0c.jsonl#L222:g1:r1",
+        "toolName": "bash",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-easy521-iotest--/2026-11-17T00-45-25-362Z_01a1e6f7-3df1-7693-b790-3a8f369704a9.jsonl#L1271:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      },
+      {
+        "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L738:g0:r0",
+        "toolName": "bash",
+        "headBucket": "pure_e106",
+        "headCodes": [
+          "E106"
+        ],
+        "currentBucket": "allow",
+        "currentCodes": [],
+        "reason": "Position-aware pure tool info query (--help/-h/--version/-V/--list/rustc --print before script operand or --) exempted false-positive E106"
+      }
+    ],
+    "activeMinusFrozenHeadCalls": [
+      {
+        "callUid": "--home-ebt--/2026-12-22T13-30-59-037Z_01a29df2-b65b-7227-aada-8862c002adac.jsonl#L10:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "allow",
+        "headCodes": [],
+        "currentBucket": "pure_e106",
+        "currentCodes": [
+          "E106"
+        ],
+        "reason": "Short socket-pacing Python sleep refinement removed E101 false-positive, exposing pure E106/W203 target call"
+      },
+      {
+        "callUid": "--home-ebt-G-I-T-S--/2026-11-25T10-33-14-448Z_01a21244-47cf-7683-b460-d68e62b4f7a3.jsonl#L99:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "allow",
+        "headCodes": [],
+        "currentBucket": "pure_e106",
+        "currentCodes": [
+          "E106"
+        ],
+        "reason": "Short socket-pacing Python sleep refinement removed E101 false-positive, exposing pure E106/W203 target call"
+      }
+    ],
+    "withinTargetBucketTransitions": [
+      {
+        "callUid": "--home-ebt--/2026-11-20T02-22-44-630Z_01a1f6c3-6b96-7340-b682-135564dfd839.jsonl#L243:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "mixed_e106_w203",
+        "currentBucket": "pure_w203",
+        "headCodes": [
+          "E106",
+          "W203"
+        ],
+        "currentCodes": [
+          "W203"
+        ]
+      },
+      {
+        "callUid": "--home-ebt--/2026-12-22T13-30-59-037Z_01a29df2-b65b-7227-aada-8862c002adac.jsonl#L7:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "pure_w203",
+        "currentBucket": "mixed_e106_w203",
+        "headCodes": [
+          "W203"
+        ],
+        "currentCodes": [
+          "E106",
+          "W203"
+        ]
+      },
+      {
+        "callUid": "--home-ebt-easy521-iotest--/2026-11-17T00-45-25-362Z_01a1e6f7-3df1-7693-b790-3a8f369704a9.jsonl#L1094:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "mixed_e106_w203",
+        "currentBucket": "pure_w203",
+        "headCodes": [
+          "E106",
+          "W203"
+        ],
+        "currentCodes": [
+          "W203"
+        ]
+      },
+      {
+        "callUid": "--home-ebt-easy521-iotest--/2026-11-17T00-45-25-362Z_01a1e6f7-3df1-7693-b790-3a8f369704a9.jsonl#L1639:g0:r0",
+        "toolName": "codemode",
+        "headBucket": "mixed_e106_w203",
+        "currentBucket": "pure_w203",
+        "headCodes": [
+          "E106",
+          "W203"
+        ],
+        "currentCodes": [
+          "W203"
+        ]
+      },
+      {
+        "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L711:g1:r1",
+        "toolName": "bash",
+        "headBucket": "mixed_e106_w203",
+        "currentBucket": "pure_w203",
+        "headCodes": [
+          "E106",
+          "W203"
+        ],
+        "currentCodes": [
+          "W203"
+        ]
+      },
+      {
+        "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L738:g1:r1",
+        "toolName": "bash",
+        "headBucket": "mixed_e106_w203",
+        "currentBucket": "pure_w203",
+        "headCodes": [
+          "E106",
+          "W203"
+        ],
+        "currentCodes": [
+          "W203"
+        ]
+      }
+    ]
+  },
+  "priorRevisionComparison": {
+    "v2_r6": {
+      "archiveFile": "scratch/frozen-baseline-manifest-v2-r6.json",
+      "manifestSha256": "566da54c4566b35acef8119d44000e0896ccab8fd59338f20c66ca61e4782385",
+      "admittedTotal": 54,
+      "admittedByFamily": {
+        "pure_e106": 53,
+        "pure_w203": 1,
+        "mixed_e106_w203": 0
+      },
+      "coverageRatio": "54/8703 (0.6205%)"
+    },
+    "v2_r7": {
+      "archiveFile": "scratch/frozen-baseline-manifest-v2-r7.json",
+      "manifestSha256": "5d90ac8985f1cd1360343bc8f46375c63a90574e516ef44c741d0e466de52ff2",
+      "admittedTotal": 53,
+      "admittedByFamily": {
+        "pure_e106": 53,
+        "pure_w203": 0,
+        "mixed_e106_w203": 0
+      },
+      "coverageRatio": "53/8703 (0.6090%)"
+    },
+    "v2_r8": {
+      "admittedTotal": 53,
+      "admittedByFamily": {
+        "pure_e106": 53,
+        "pure_w203": 0,
+        "mixed_e106_w203": 0
+      },
+      "coverageRatio": "53/8703 (0.6090%)",
+      "ruleHardeningSummary": "Enforces single-line CR/LF/NUL-free Closed 3-Form Raw-Lexeme Grammar for W203 (rejecting $'...', $\"...\", multi-line \\<LF>, unquoted globs/braces/tildes/backslashes, and comment-overlapping spans), bans $'...'/$\"...\"/CR/NUL/leading-# on E106 (0/53 historical E106 affected), requires zero-shared-parser raw-offset verification in Conjunction 7 + real /bin/bash argv ground-truth oracle in Layer 3, and tracks manifests in Git.",
+      "archiveFile": "scratch/frozen-baseline-manifest-v2-r8.json",
+      "manifestSha256": "2f0674da1cb59b39804ff319538738a119a113cfe5a3c6a9143e071b3bd04cdd"
+    },
+    "deferredCallsSinceV2R6": [
+      {
+        "callUid": "--home-ebt-easy521-iotest--/2026-11-17T00-45-25-362Z_01a1e6f7-3df1-7693-b790-3a8f369704a9.jsonl#L1533:g0:r0",
+        "toolName": "codemode",
+        "family": "pure_w203",
+        "inputSha256": "4b23090a0d3da0920e8af042db01e455351d39918a9f24d9b90b9d904785fb55",
+        "newExclusionBucket": "codemode:w203_grep_stdin_deferred",
+        "reason": "W203 stdin and non-root-simple grep->rg auto-rewrites deferred in v2-r7 due to shared file-description pre-read seek-offset drift ({ grep -q foo; wc -c; } < notes.txt: 101700 vs 191812), downstream $_ mutation (foo vs -), and upstream early-close EPIPE stderr differences."
+      }
+    ],
+    "v2_r9": {
+      "admittedTotal": 53,
+      "admittedByFamily": {
+        "pure_e106": 53,
+        "pure_w203": 0,
+        "mixed_e106_w203": 0
+      },
+      "coverageRatio": "53/8703 (0.6090%)",
+      "ruleHardeningSummary": "Adds mandatory --no-heading to rg --no-config --encoding=none --color=never --no-heading (eliminating 16/24 real-PTY file-heading & blank-line diffs; 35/35 pipe+PTY exact byte match), isolates Conjunction 7 witness in pure L0 leaf mod.verify_witness (0 direct/transitive imports from src/**), specifies 2-line set -- <rawFixtureCmd>\\n(( $# > 0 )) && printf \"%s\\\\0\" \"$@\" Bash argv oracle on pre-audited static fixtures, and formalizes 4-part TS acceptance (0 parseDiagnostics + TS1294 reject + QuickJS 3.6.2 limits + transpileModule runtime parity, reporting non-TS1294 tsc diagnostics separately).",
+      "archiveFile": "scratch/frozen-baseline-manifest-v2-r9.json",
+      "manifestSha256": "d9560ad7c3683ba1f2b00d2a88b8a2536e7367d723aa673555139823a5d16095"
+    },
+    "v2_r10": {
+      "admittedTotal": 53,
+      "admittedByFamily": {
+        "pure_e106": 53,
+        "pure_w203": 0,
+        "mixed_e106_w203": 0
+      },
+      "frozenHeadCoverageRatio": "53/8703 (0.6090%)",
+      "activeRuleCoverageRatio": "53/8697 (0.6094%)",
+      "ruleHardeningSummary": "Separates and reconciles both Frozen HEAD 075da2a partition (8,703) and Active position-aware hygiene partition via pre-truncation Verdict.diagnostics with complete :g:r callUid symmetric difference; fixes positional info-query E106 detection (node missing.js --help -> E106), defers codemode file-state W203 to execution-time Layer-2 bash, adds sd @RO target extraction + fail-closed async RO cache, fixes Turkic locale subtag parsing, specifies policy.autofix (CLI default off, Pi extension default on) & per-process IPC cleanup, fixes nested ts.transpileModule compilerOptions, and adds 7th all-W203-unchanged fault-injection test."
+    }
+  },
+  "callUidSpec": {
+    "format": "<sessionRelPath>#L<physicalLineNumber>:g<gatedToolCallIndex>:r<rawToolCallIndex>",
+    "physicalLineNumber": "1-based index into UTF-8 file split on LF (empty/invalid lines preserve numbering)",
+    "gatedToolCallIndex": "0-based index among message.content items with type === \"toolCall\" and name in {bash, codemode, write, edit}",
+    "rawToolCallIndex": "0-based index among ALL message.content items with type === \"toolCall\" on that physical line"
+  },
+  "verifiedNumeratorSpec": {
+    "dedupKey": "callUid",
+    "conjunctions": [
+      "1. baselineBlock: eval(x_u, autofix=off).decision === \"deny\" with error codes matching u.codes <= {E106, W203} and sha256(x_u) === u.inputSha256",
+      "2. effectiveRewrite: eval(x_u, autofix=on).decision === \"allow\" with appliedFixes.length >= 1 and x_prime !== x_u",
+      "3. samePolicyRecheckAllow: eval(x_prime, autofix=off).decision === \"allow\" with 0 error diagnostics",
+      "4. oneStepIdempotence: autofix(x_prime) produces no further mutation (x_double_prime === x_prime)",
+      "5. zeroInjectedPragmaBypass: count(cm-allow in x_prime) === count(cm-allow in x_u)",
+      "6. externalOraclesPass: bash -n && shfmt v3.14.1 exit 0 on bash/static tools.bash literals, and quickjs-wasi@3.6.2 compiles (async () => {code_prime\\n}) on codemode",
+      "7. authorizedRewritePreservationPureLeafWitness: pure L0 leaf module mod.verify_witness (scripts/verify/pi/rewrite-witness.ts, Ce=0, 0 direct or transitive imports from src/** or integrations/**) validates exact \"set -o pipefail; \" + rawCmd on CR/NUL/ANSI-C/leading-#-free E106, exact single-line CR/LF/NUL-free Closed 3-Form Raw-Lexeme [a,b) reconstruction (sd -F -- ... or rg --no-config --encoding=none --color=never --no-heading [-j1] [-n|-N] [-H|-I] ... -- <pat> <files...>) + byte-identical prefix/suffix & trailing-#-comment preservation for W203, and 100% outer-slice/comment-offset/call-order preservation + per-literal witness for codemode (rejecting \":\" command-drop, wrong-arg/ANSI-C/multiline-comment-swallow/missing---no-heading W203, and moved cm-allow / dropped outer calls)"
+    ]
+  },
+  "pinnedPolicy": {
+    "toolGate": "soft",
+    "tddmathcheck": "off",
+    "readonlyGlobs": [],
+    "availableTools": [
+      "rg",
+      "fd",
+      "sd",
+      "jq",
+      "yq",
+      "ast-grep",
+      "duckdb",
+      "mlr"
+    ],
+    "oracles": {
+      "shfmt": "3.14.1",
+      "quickjsWasi": "3.6.2",
+      "typescript": "5.9.3",
+      "z3": "4.16.0",
+      "ripgrep": "16.0.0",
+      "gnuGrep": "3.12",
+      "gnuSed": "4.10",
+      "sd": "1.0.0"
+    }
+  },
+  "knownInvalidJsonLines": [
+    {
+      "sessionRelPath": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl",
+      "sessionSha256": "8ea1d1e2e20ffe7bcbf5f1fa454fbdd6fa04df044624a3a5b35b028c06ebc0a9",
+      "physicalLineNumber": 4914,
+      "byteLength": 1270,
+      "lineSha256": "bf9b3f1f9a3a163d41b1b20a2c410355e6ee72ae97725a7bad97ad23993b0b5f",
+      "reason": "All-NUL truncated JSONL record (pre-existing session corruption)"
+    }
+  ],
+  "totals": {
+    "sessionCount": 65,
+    "totalCalls": 23653,
+    "validBashCmCalls": 22892,
+    "nonBashCmOrEmptyCalls": 761,
+    "skippedKnownInvalidJsonLines": 1,
+    "targetPoolTotal": 8703,
+    "admittedTotal": 53,
+    "admittedBash": 47,
+    "admittedCodemode": 6,
+    "admittedByFamily": {
+      "pure_e106": 53,
+      "pure_w203": 0,
+      "mixed_e106_w203": 0
+    },
+    "excludedFromTargetTotal": 8650,
+    "frozenHeadTargetPoolTotal": 8703,
+    "activeTargetPoolTotal": 8697,
+    "activeExcludedFromTargetTotal": 8644
+  },
+  "toolCallAccounting": {
+    "bash": {
+      "total": 13505,
+      "validStringInput": 13501,
+      "emptyOrNonStringInput": 4,
+      "allow": 6857,
+      "block": 6648,
+      "frozenHeadAllow": 6853,
+      "frozenHeadBlock": 6648,
+      "activeAllow": 6857,
+      "activeBlock": 6644
+    },
+    "codemode": {
+      "total": 9404,
+      "validStringInput": 9391,
+      "emptyOrNonStringInput": 13,
+      "allow": 5398,
+      "block": 4006,
+      "frozenHeadAllow": 5385,
+      "frozenHeadBlock": 4006,
+      "activeAllow": 5387,
+      "activeBlock": 4004
+    },
+    "write": {
+      "total": 431,
+      "validStringInput": 429,
+      "emptyOrNonStringInput": 2,
+      "allow": 431,
+      "block": 0
+    },
+    "edit": {
+      "total": 313,
+      "validStringInput": 311,
+      "emptyOrNonStringInput": 2,
+      "allow": 313,
+      "block": 0
+    }
+  },
+  "blockedPartition": {
+    "bash": {
+      "allow": 6853,
+      "pure_e106": 2355,
+      "pure_w203": 2477,
+      "mixed_e106_w203": 507,
+      "safety_redline": 1018,
+      "manual_w204": 289,
+      "other_e2xx": 2
+    },
+    "codemode": {
+      "allow": 5385,
+      "pure_e106": 1433,
+      "pure_w203": 1621,
+      "mixed_e106_w203": 310,
+      "safety_redline": 406,
+      "manual_w204": 234,
+      "other_e2xx": 2
+    }
+  },
+  "activeBlockedPartition": {
+    "bash": {
+      "allow": 6857,
+      "pure_e106": 2351,
+      "pure_w203": 2479,
+      "mixed_e106_w203": 505,
+      "safety_redline": 1018,
+      "manual_w204": 289,
+      "other_e2xx": 2
+    },
+    "codemode": {
+      "allow": 5387,
+      "pure_e106": 1431,
+      "pure_w203": 1623,
+      "mixed_e106_w203": 308,
+      "safety_redline": 406,
+      "manual_w204": 234,
+      "other_e2xx": 2
+    }
+  },
+  "exclusionCounts": {
+    "bash:w203_find_excluded": 105,
+    "bash:w203_grep_o_regex_submatch": 116,
+    "bash:w203_grep_context_or_recursive": 475,
+    "bash:w203_grep_regex_dialect": 842,
+    "bash:e106_not_standalone_pipeline": 1539,
+    "bash:w203_grep_stdin_unbounded_binary_mode": 102,
+    "bash:w203_dynamic_arg": 74,
+    "bash:w203_grep_offline_unverified_target": 79,
+    "bash:w203_sed_not_root_simple": 205,
+    "bash:w203_inside_cmd_subst": 392,
+    "bash:e106_subshell_or_cmd_subst": 1030,
+    "bash:w203_other_tool": 7,
+    "bash:w203_grep_divergent_flag": 66,
+    "bash:w203_nested_shell_wrapper": 5,
+    "codemode:w203_grep_stdin_unbounded_binary_mode": 92,
+    "codemode:w203_sed_not_root_simple": 163,
+    "codemode:e106_subshell_or_cmd_subst": 162,
+    "codemode:e106_not_standalone_pipeline": 1541,
+    "codemode:w203_grep_context_or_recursive": 355,
+    "codemode:w203_grep_regex_dialect": 554,
+    "codemode:w203_grep_o_regex_submatch": 79,
+    "codemode:w203_inside_cmd_subst": 160,
+    "codemode:w203_find_excluded": 65,
+    "codemode:w203_grep_divergent_flag": 58,
+    "codemode:w203_dynamic_arg": 18,
+    "codemode:w203_nested_shell_wrapper": 11,
+    "codemode:w203_grep_offline_unverified_target": 64,
+    "codemode:cm_non_static_tools_bash": 7,
+    "bash:e106_special_param_observer": 245,
+    "codemode:w203_grep_unsupported_flag": 10,
+    "codemode:w203_other_tool": 3,
+    "codemode:e106_special_param_observer": 15,
+    "bash:w203_grep_unsupported_flag": 9,
+    "bash:w203_grep_empty_or_multiline_pat": 1,
+    "codemode:w203_grep_stdin_deferred": 1
+  },
+  "sessions": [
+    {
+      "relPath": "--home-ebt--/2026-08-21T12-06-32-425Z_01a02437-32e9-7709-9fd0-2cb4c82c1a2e.jsonl",
+      "byteLength": 215963,
+      "sha256": "cfbbf18b1bfe9aa09b5ffab321841b689cd2d22f6438b24a2b44ab5cfe413cb6",
+      "toolCallCount": 41
+    },
+    {
+      "relPath": "--home-ebt--/2026-10-16T03-23-08-206Z_01a142bc-222e-768d-a192-2880799f6ae8.jsonl",
+      "byteLength": 979668,
+      "sha256": "97595063ccd37a1ea6e01277d6de6024f7d1aa62b4d02e7e70970af9617f709b",
+      "toolCallCount": 146
+    },
+    {
+      "relPath": "--home-ebt--/2026-10-19T05-33-49-706Z_01a152a6-dd09-7613-985b-73205d5ee0c1.jsonl",
+      "byteLength": 16081127,
+      "sha256": "a84b12a284def14d1ed7dadc012a7e8e210a1469c78dcbbe681b4c5db9aaeb97",
+      "toolCallCount": 181
+    },
+    {
+      "relPath": "--home-ebt--/2026-10-28T04-44-02-717Z_01a180d2-851d-7000-abcf-ddf57b7c2330.jsonl",
+      "byteLength": 186605,
+      "sha256": "6fc396679eef6985c566a3dc4ff3c175a2681bcb9630450be2efa2c967d0edb2",
+      "toolCallCount": 41
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-02T00-31-52-665Z_01a199ab-7358-7523-8024-85afd499d1c8.jsonl",
+      "byteLength": 118802,
+      "sha256": "bd88830e9a78f8ce2301ed0b7c3676cd9ebe2a7db82f211012a0612fa0480aac",
+      "toolCallCount": 23
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-05T01-52-09-170Z_01a1a968-05d1-74ed-b3e5-fb31837bfa67.jsonl",
+      "byteLength": 399115,
+      "sha256": "68feb9f36a9ecf8a37218c3f5e13a7ceb8d1a4492ecc3d1b14d0346e996d3a42",
+      "toolCallCount": 69
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-11T03-36-53-025Z_01a1c8ae-1020-737b-b0f4-8c87cd877fdf.jsonl",
+      "byteLength": 66442,
+      "sha256": "50a4e9ae05b3c5ee55701c2db5cd4b4d5a744decf5a78edf20212a2dba04c869",
+      "toolCallCount": 8
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-11T06-39-37-455Z_01a1c955-5dee-73c1-b5d2-5f086c2f5566.jsonl",
+      "byteLength": 510689,
+      "sha256": "5c7d82c935234097dbe7da7d62037004a925d150f0cb13bf62b3718e0a403cd9",
+      "toolCallCount": 122
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-17T00-55-43-760Z_01a1e700-ad8f-72e4-8185-86d59891a176.jsonl",
+      "byteLength": 189909,
+      "sha256": "263b5221de891700d5baed35130fcfe6cc1a9206374af408e33aa4952cc7fcde",
+      "toolCallCount": 22
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-18T03-10-49-788Z_01a1eca2-b9bb-7737-90f3-553a51f0153c.jsonl",
+      "byteLength": 150452,
+      "sha256": "1e145d789ea314eafdd699da82d8ec9d296b600c211eb66f0ffa498fa8285e31",
+      "toolCallCount": 7
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-19T00-40-59-155Z_01a1f13f-e612-7011-888b-585c69058f85.jsonl",
+      "byteLength": 87506,
+      "sha256": "812209ec8274943a2ee833e1fe67c69a93fbb200fc54ed3a093bd6d7d50049ed",
+      "toolCallCount": 6
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-19T06-36-50-616Z_01a1f285-b237-7129-92b5-3f66692862f8.jsonl",
+      "byteLength": 7800152,
+      "sha256": "101ba3f638cb67b8ffeeb3cebd619a280f504e5fc5145c4a8ed64ee1411e8759",
+      "toolCallCount": 153
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-20T02-22-44-630Z_01a1f6c3-6b96-7340-b682-135564dfd839.jsonl",
+      "byteLength": 1723432,
+      "sha256": "6b309dfcc8eabac5218df69c176a12ace49d8b286540a3de598e413f9bc0a5c5",
+      "toolCallCount": 163
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-20T11-09-34-517Z_01a1f8a5-bfb4-743b-a93a-5afbd0449e19.jsonl",
+      "byteLength": 288073,
+      "sha256": "23d19c8e223ee15b9ce3ccefc5ce46d67fae6b32a74acc0ff73f712192764935",
+      "toolCallCount": 39
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-25T01-21-05-604Z_01a2104a-c644-7220-ad8a-9e8647136215.jsonl",
+      "byteLength": 482101,
+      "sha256": "6ba0fe4856550362ae3842516cd66e47e8209df6b5eb85e8ad59ba07d6c55eec",
+      "toolCallCount": 61
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-25T09-09-21-131Z_01a211f7-7a6a-746d-8894-c078d9e282b5.jsonl",
+      "byteLength": 168013,
+      "sha256": "937ff67fc63e419e8bf7bc4e321ef4413843322e2d0f2827fb20ab9c9f2f071a",
+      "toolCallCount": 21
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-30T06-37-10-445Z_01a22b2b-f3ac-77c4-86b2-dfd0b3485c2b.jsonl",
+      "byteLength": 1852022,
+      "sha256": "02db08981155572d3ddabbaec2ea13a81cef3292d06d92e90f6e1708f3297bb5",
+      "toolCallCount": 182
+    },
+    {
+      "relPath": "--home-ebt--/2026-11-30T12-05-47-084Z_01a22c58-cdcc-7479-91ac-dc2c65c0ae70.jsonl",
+      "byteLength": 68695,
+      "sha256": "b18fe5fd97550286d0d745b1b9d1a5e05ec84108b23d998233717d5e7e1b69ab",
+      "toolCallCount": 5
+    },
+    {
+      "relPath": "--home-ebt--/2026-12-15T03-48-51-413Z_01a277d1-3e54-739e-9b32-31728c57b0ad.jsonl",
+      "byteLength": 584530,
+      "sha256": "6f6e90fd295e0a7b9c83729ef33fa86e911617a7f4d86037c1733c6946b65693",
+      "toolCallCount": 69
+    },
+    {
+      "relPath": "--home-ebt--/2026-12-22T13-30-59-037Z_01a29df2-b65b-7227-aada-8862c002adac.jsonl",
+      "byteLength": 997835,
+      "sha256": "5358dd0c4f3a60e91c1d0fe7e22f011031a0ba73edb0e98e22ddaa43674c622d",
+      "toolCallCount": 124
+    },
+    {
+      "relPath": "--home-ebt--/2026-12-23T02-09-51-629Z_01a2a0a9-7c0c-76d7-b298-5dc06e6dfa00.jsonl",
+      "byteLength": 115349,
+      "sha256": "527a99bc07f517774f159d542e45274ddd42f6696421fe39d3eb9d221fb7a06a",
+      "toolCallCount": 13
+    },
+    {
+      "relPath": "--home-ebt--/2026-12-23T03-14-07-471Z_01a2a0e4-51ed-7313-8d3e-0f0a2a95bbf7.jsonl",
+      "byteLength": 134370,
+      "sha256": "a80a581d269062e934828173d6f42971c46b7511e9d1f0e2427d069de1130d21",
+      "toolCallCount": 7
+    },
+    {
+      "relPath": "--home-ebt--/2026-12-23T03-47-35-140Z_01a2a102-f464-760f-946d-5b2f1f3e3f6e.jsonl",
+      "byteLength": 561591,
+      "sha256": "1d22b2df19bed087db8b704513cdc7f90acb09577e2edd80b4f27f076594bb0a",
+      "toolCallCount": 45
+    },
+    {
+      "relPath": "--home-ebt--/2026-12-23T05-40-32-677Z_01a2a16a-5f25-72dd-81da-f9f68abf2c07.jsonl",
+      "byteLength": 99486,
+      "sha256": "cf2747eff3f86d22b7a914a2f7626bd34ecc0006fac74fea18fd90b30c80afa2",
+      "toolCallCount": 6
+    },
+    {
+      "relPath": "--home-ebt-Downloads--/2026-10-26T05-43-58-483Z_01a176bc-ab13-71c5-affb-be94e410a1a7.jsonl",
+      "byteLength": 1072467,
+      "sha256": "fadf9b76b1427b7de92eb27e0a5fe24d80d54cf64db8eaac564f18acd735c87a",
+      "toolCallCount": 161
+    },
+    {
+      "relPath": "--home-ebt-Downloads--/2026-10-30T09-03-08-169Z_01a18c0c-7189-7230-8a99-59df0d239504.jsonl",
+      "byteLength": 179774,
+      "sha256": "21706acb71df4a1165ba7985861a191f14fe688953b7a95587e10800282ce31a",
+      "toolCallCount": 35
+    },
+    {
+      "relPath": "--home-ebt-Downloads--/2026-11-27T09-33-26-374Z_01a21c5a-3fe5-7337-bbe1-17cbd74ba9f1.jsonl",
+      "byteLength": 114179,
+      "sha256": "cd896ea475c83a38853de82784c6967f084458e56a41ff29e1283f2a70fb8113",
+      "toolCallCount": 5
+    },
+    {
+      "relPath": "--home-ebt-Downloads-emsx--/2026-08-21T12-33-54-127Z_01a02450-3fcf-73f2-8a14-2c0f895b54ce.jsonl",
+      "byteLength": 1819467,
+      "sha256": "9e302b68d49a4c5b815fd9f9f0833cda5b0c0875b01ebbc82f7ac8df69b534a0",
+      "toolCallCount": 276
+    },
+    {
+      "relPath": "--home-ebt-Downloads-qingxuan-v1.76--/2026-11-27T06-28-06-908Z_01a21bb0-947c-74ae-9acf-9cdd29a539ee.jsonl",
+      "byteLength": 214949,
+      "sha256": "c9074a16799e6f2327ff5889651f7420903047dfd597148589c95a1d7cbec700",
+      "toolCallCount": 10
+    },
+    {
+      "relPath": "--home-ebt-Downloads-spec-flow-template--/2026-12-04T03-45-54-273Z_01a23f28-965e-73b4-8498-8a5b9426d660.jsonl",
+      "byteLength": 2782216,
+      "sha256": "b204bf4cfdb34707dae2b0f1a1dca5dbf558178a7f3d26282cc9e164d2357e7f",
+      "toolCallCount": 199
+    },
+    {
+      "relPath": "--home-ebt-Downloads-考核转正-考核表--/2026-12-17T02-41-19-497Z_01a281e0-2289-75ba-a00f-2ce417b5ce9b.jsonl",
+      "byteLength": 529695,
+      "sha256": "75346547e3f69d52085fb3727a258d9f22fdb1a7696a02fb78c78e40cfdb911d",
+      "toolCallCount": 48
+    },
+    {
+      "relPath": "--home-ebt-G-I-T-S--/2026-11-25T10-33-14-448Z_01a21244-47cf-7683-b460-d68e62b4f7a3.jsonl",
+      "byteLength": 17423761,
+      "sha256": "85421f6bd3f9c6c304d3a58c34a6811326c2e098a9385129a98146bb944923cc",
+      "toolCallCount": 2012
+    },
+    {
+      "relPath": "--home-ebt-analog-design-bench--/2026-11-02T06-24-07-841Z_01a19aed-f2a0-7325-9de8-1036e2829232.jsonl",
+      "byteLength": 1752035,
+      "sha256": "b56f3cc27261d1097765df7f1dba3855d0b0adbbd079b73a5a962f9107c487f6",
+      "toolCallCount": 245
+    },
+    {
+      "relPath": "--home-ebt-analog-design-bench--/2026-11-02T10-01-37-733Z_01a19bb5-12c5-7262-9585-380185f5a1f7.jsonl",
+      "byteLength": 1429161,
+      "sha256": "952046a82de18f147776565c767f21817ed451f528910a53bf782c03b7362e10",
+      "toolCallCount": 223
+    },
+    {
+      "relPath": "--home-ebt-analog-design-bench--/2026-11-03T00-51-58-857Z_01a19ee4-3708-75c2-9c6c-ac9eec2004ae.jsonl",
+      "byteLength": 2908484,
+      "sha256": "d673258b991e8e363bed2f6e44678f722c0ad6d6d45642030f089298ef9dd166",
+      "toolCallCount": 475
+    },
+    {
+      "relPath": "--home-ebt-analog-design-bench--/2026-11-10T06-04-27-125Z_01a1c40e-ce75-719e-b2b7-2cdb45f4a264.jsonl",
+      "byteLength": 461758,
+      "sha256": "3cadbccd5639ac261e123de7b795ed4642f36ffc5aaf4b8959aad320f8439aec",
+      "toolCallCount": 45
+    },
+    {
+      "relPath": "--home-ebt-digital-circuit-study--/2026-11-20T02-03-29-177Z_01a1f6b1-ca18-74c7-831e-c9f4d82a8ae0.jsonl",
+      "byteLength": 22505279,
+      "sha256": "a429e8591da524c02efe1ceea986736f94217a98e5a6609c8ab0b389ab7a2a9b",
+      "toolCallCount": 1445
+    },
+    {
+      "relPath": "--home-ebt-digital-circuit-study--/2026-11-23T00-59-54-254Z_01a205ea-a80d-704c-b9ec-c9df4252ac9b.jsonl",
+      "byteLength": 20410746,
+      "sha256": "baf4921afa9a739dcac6e75dbbf21020236b6bd90a09e6678665114a6bdfc2e4",
+      "toolCallCount": 1575
+    },
+    {
+      "relPath": "--home-ebt-digital-circuit-study--/2026-11-25T01-05-20-656Z_01a2103c-5b0f-7071-af9d-1f9f1368f529.jsonl",
+      "byteLength": 2174723,
+      "sha256": "1b56226cb473945e83768372c7770bc9808ae48c2587d02de26722899171626f",
+      "toolCallCount": 283
+    },
+    {
+      "relPath": "--home-ebt-digital-circuit-study--/2026-11-27T07-26-04-172Z_01a21be5-a38b-71df-96c0-a4337543474c.jsonl",
+      "byteLength": 3326164,
+      "sha256": "528430ae18ffabeb2220b5c4bb192d5eb05bcc35386dadfc2beb15930cbbe7f3",
+      "toolCallCount": 333
+    },
+    {
+      "relPath": "--home-ebt-digital-circuit-study--/2026-11-30T02-59-14-758Z_01a22a64-6ec3-7578-8f4e-7358872ad646.jsonl",
+      "byteLength": 2370236,
+      "sha256": "b214c41ec61d3c5e2bfc1af8b68bc0952a660eab9e7e9f7bd777b64601d28474",
+      "toolCallCount": 147
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-09T06-03-56-562Z_01a1bee7-fb11-7197-8071-6d0dd2133a97.jsonl",
+      "byteLength": 2760847,
+      "sha256": "c0450b3cbd348ddc54c6ec27edfd007ad4dbc4f9ba0c0dfc083376841dae3dc3",
+      "toolCallCount": 62
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-11T03-31-27-183Z_01a1c8a9-174e-72dc-88d6-74149eb864cb.jsonl",
+      "byteLength": 56519047,
+      "sha256": "a03a3f117c334f8492047faca1a2d58896fb73696bd504db383e738b82132b9d",
+      "toolCallCount": 510
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-13T01-01-11-514Z_01a1d26c-3dd9-7316-a4a5-f48702edfd0c.jsonl",
+      "byteLength": 4643365,
+      "sha256": "82c0802708c73bc9f64be9241ca9008593c463b168bac140fed2b8c6ae71347e",
+      "toolCallCount": 674
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-16T01-00-25-551Z_01a1e1de-9e4e-768f-b1a8-4ad8b5e844f2.jsonl",
+      "byteLength": 21911292,
+      "sha256": "646c9b4605a2a3fb208b2974d9e4c823a3afcc755bf7393bf045582640adceea",
+      "toolCallCount": 496
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-16T10-40-07-228Z_01a1e3f1-583b-77aa-b8dd-aaf556470b15.jsonl",
+      "byteLength": 3546874,
+      "sha256": "85c612227ffb064f576ce9eb5808528aaf9f8236a620e98d6b7d75cb097f49db",
+      "toolCallCount": 493
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-17T00-45-25-362Z_01a1e6f7-3df1-7693-b790-3a8f369704a9.jsonl",
+      "byteLength": 23843227,
+      "sha256": "a6ba4cd9b7a097206e3c2d12b60f272214390464a4e9e14474e18142263c4d22",
+      "toolCallCount": 749
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-17T02-04-25-887Z_01a1e73f-939e-7614-93db-fc31430fef65.jsonl",
+      "byteLength": 1118114,
+      "sha256": "db06e8a184b4e445151adbb3d80f61301201b792af5b95c38434a9c680c627cd",
+      "toolCallCount": 122
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest--/2026-11-18T01-22-18-907Z_01a1ec3f-609a-756d-8202-f67eccf632ac.jsonl",
+      "byteLength": 4607826,
+      "sha256": "5512b74e210b1430194484fb8c834800f49c471fd5e937a09a74e4609fd402d4",
+      "toolCallCount": 505
+    },
+    {
+      "relPath": "--home-ebt-easy521-iotest-openm454--/2026-11-23T00-52-48-966Z_01a205e4-2ac5-70d7-b07e-fe0ec64c9ec9.jsonl",
+      "byteLength": 2336544,
+      "sha256": "69e0bba5df3e16a87454249808d8094f00f2576b3641a0506ac67984a801ce42",
+      "toolCallCount": 282
+    },
+    {
+      "relPath": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl",
+      "byteLength": 48326471,
+      "sha256": "8ea1d1e2e20ffe7bcbf5f1fa454fbdd6fa04df044624a3a5b35b028c06ebc0a9",
+      "toolCallCount": 3454
+    },
+    {
+      "relPath": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl",
+      "byteLength": 20936182,
+      "sha256": "92a960eee6fdb994b4d335f4483d3f21f6831a4a1c3bb3fa7713a477b3a7d9cf",
+      "toolCallCount": 1382
+    },
+    {
+      "relPath": "--home-ebt-ebt-jbzxtest--/2026-11-06T01-33-57-483Z_01a1ae7d-b96a-7051-b3e7-1adc482bc682.jsonl",
+      "byteLength": 3591225,
+      "sha256": "128c307b435e292e75567e8c2a05e253bc0778d2cd73e8802c0607ac364c9b29",
+      "toolCallCount": 404
+    },
+    {
+      "relPath": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl",
+      "byteLength": 6194622,
+      "sha256": "d94ae072e0385fb6784612f6a865adca17b1e09abf724f524b5d7ba28fbe2c57",
+      "toolCallCount": 610
+    },
+    {
+      "relPath": "--home-ebt-ebt-jbzxtest--/2026-11-09T00-48-55-939Z_01a1bdc7-9482-709a-ac56-26261ad4a1d8.jsonl",
+      "byteLength": 2393519,
+      "sha256": "957b44b8bb62dcd3901951fd400d1b8a394f853f1bf72e8d310e5cb8ad6e0dc5",
+      "toolCallCount": 35
+    },
+    {
+      "relPath": "--home-ebt-handoff--/2026-12-01T01-48-46-435Z_01a22f4a-45e2-7684-aeba-83995f9d922d.jsonl",
+      "byteLength": 3336266,
+      "sha256": "5d3a8a5485913578d55b97078973e2b119cfdb02867680eb46eb162e0c7ffc1f",
+      "toolCallCount": 419
+    },
+    {
+      "relPath": "--home-ebt-handoff--/2026-12-02T01-22-49-364Z_01a23458-df93-751e-9fac-1f128481960e.jsonl",
+      "byteLength": 5579384,
+      "sha256": "fd76f3711a7682afc4b9b522bc980b559b51de8f081a65ecdcc10ba2997e2fee",
+      "toolCallCount": 370
+    },
+    {
+      "relPath": "--home-ebt-handoff--/2026-12-02T08-49-39-397Z_01a235f1-f644-7265-8449-de3ca7f275b9.jsonl",
+      "byteLength": 5890303,
+      "sha256": "68d283d4a2abde3ebf03e8dc732ee6622d180ea175f4b18aaf765a3a2db2d758",
+      "toolCallCount": 747
+    },
+    {
+      "relPath": "--home-ebt-neuron-closed--/2026-10-29T08-54-26-894Z_01a186de-214e-758c-8987-7241e0406887.jsonl",
+      "byteLength": 5510724,
+      "sha256": "d321379c33accbe6d00376d9322a0633cde8959620bd6888deb498e73c8dd5e7",
+      "toolCallCount": 748
+    },
+    {
+      "relPath": "--home-ebt-nvboard--/2026-11-23T03-16-16-106Z_01a20667-806a-7251-b8f8-9b3bb4863782.jsonl",
+      "byteLength": 961465,
+      "sha256": "c3dfb617023b627724080ce184b325a31570a73b48e90fa96080e10a7afda864",
+      "toolCallCount": 129
+    },
+    {
+      "relPath": "--home-ebt-pi-ctf--/2026-12-21T04-57-44-636Z_01a296f6-77bc-70c5-88a9-4bfb81d385c5.jsonl",
+      "byteLength": 56715,
+      "sha256": "3e33562b231a39eb1e2575ee88f4147a0fa8ea4f6ab062a2aa1393f0015a318c",
+      "toolCallCount": 0
+    },
+    {
+      "relPath": "--home-ebt-rsi-dev--/2026-10-21T09-42-33-914Z_01a15dd7-4eb9-70d0-98f7-982cd0c1e641.jsonl",
+      "byteLength": 14595493,
+      "sha256": "532b7d6ded8bf708772d33a7b7a8b68dde23bc8dd2f38cfcdf7bd81476243109",
+      "toolCallCount": 698
+    },
+    {
+      "relPath": "--home-ebt-rsi-dev--/2026-10-27T01-08-42-720Z_01a17ae7-0460-74b8-bd45-f54285bb8ad3.jsonl",
+      "byteLength": 8097187,
+      "sha256": "3bc41c868c177a25345f246c25eaa2052b13ca8fdd553171a1cebbc1bd820483",
+      "toolCallCount": 988
+    },
+    {
+      "relPath": "--home-ebt-rsi-dev--/2026-10-29T03-08-40-396Z_01a185a1-904c-70c0-8002-169e273e1c81.jsonl",
+      "byteLength": 3015553,
+      "sha256": "742b1372247aab836bbbc1011375d9026b86c341dc0b6382fb2caa058eed7de3",
+      "toolCallCount": 580
+    },
+    {
+      "relPath": "--home-ebt-rsi-dev--/2026-11-02T03-22-13-080Z_01a19a47-66d8-772b-a5e8-5c08ddccebe4.jsonl",
+      "byteLength": 886714,
+      "sha256": "4ab6c8d1165712e3be5c88f04e4ac6ea35a21d27c69153baa4a34df88bb3ff0e",
+      "toolCallCount": 125
+    }
+  ],
+  "admittedCalls": [
+    {
+      "callUid": "--home-ebt--/2026-11-30T06-37-10-445Z_01a22b2b-f3ac-77c4-86b2-dfd0b3485c2b.jsonl#L85:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_9yoVd912kN8FDCFCF0nR9313",
+      "toolName": "codemode",
+      "family": "pure_e106",
+      "inputSha256": "c16159c88da0396bbc731cc691c2cfb560333abaccddd16df8af172405f774e9",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt--/2026-12-15T03-48-51-413Z_01a277d1-3e54-739e-9b32-31728c57b0ad.jsonl#L36:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "omt5zlOLMwAmzm5AE3dxzCq5nnqCoXO5",
+      "toolName": "codemode",
+      "family": "pure_e106",
+      "inputSha256": "727a957c7aaf4b872485f339e6c2e3de10dc273d3a46f851ed039c5d206c856d",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-Downloads-emsx--/2026-08-21T12-33-54-127Z_01a02450-3fcf-73f2-8a14-2c0f895b54ce.jsonl#L358:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ET_zOxs0skPFgq3mfNVLjkx8692",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "e3dabcf51b17ab4ee550e4adadde8e46941e85fd2e5c1418447164b4147bf3b0",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-digital-circuit-study--/2026-11-23T00-59-54-254Z_01a205ea-a80d-704c-b9ec-c9df4252ac9b.jsonl#L1880:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_tfkbSSz3a70yTLXKKAfe8176",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "1c1181658c7de3b4293472d1a82717052ad4b33e8c7400dcb671564cda005eb2",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-digital-circuit-study--/2026-11-23T00-59-54-254Z_01a205ea-a80d-704c-b9ec-c9df4252ac9b.jsonl#L1882:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_BP7ThTbD0kh0Bi9tdgHP6385",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "a44754290d36a0bc1766a067c12a96f8b6ca5480983b7866a2ec1fc16456d2e0",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-easy521-iotest--/2026-11-11T03-31-27-183Z_01a1c8a9-174e-72dc-88d6-74149eb864cb.jsonl#L177:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_A93L62RSMLocegWXtYpX7247",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "65307a42c9f18cd528816ec0cd07103eca6ac9cfc6df18fb8b50abde52431cfc",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-easy521-iotest--/2026-11-17T00-45-25-362Z_01a1e6f7-3df1-7693-b790-3a8f369704a9.jsonl#L470:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_tytfIYhOM5MuWkqxq6o91936",
+      "toolName": "codemode",
+      "family": "pure_e106",
+      "inputSha256": "2a08acd025d8823cd76e4fd1d05e55c5f8dc0f6cdc309c34aed4ab334e773a50",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-easy521-iotest-openm454--/2026-11-23T00-52-48-966Z_01a205e4-2ac5-70d7-b07e-fe0ec64c9ec9.jsonl#L28:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_irHyauRCJFzQmvOfzVn24910",
+      "toolName": "codemode",
+      "family": "pure_e106",
+      "inputSha256": "6aea46c1e055f0057dd459e70c0f37f582a6f3b5e1a118101a036a75a7417be9",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-easy521-iotest-openm454--/2026-11-23T00-52-48-966Z_01a205e4-2ac5-70d7-b07e-fe0ec64c9ec9.jsonl#L30:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_MI0UV8SSjrF4GQgqXT025142",
+      "toolName": "codemode",
+      "family": "pure_e106",
+      "inputSha256": "900c387dbebb21d5d79df43a281d6c2ed8bfd97ecc1a86ae4960ca56bb5866a5",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L2899:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_KZmuiySh9tGOYvgAWO6n9470",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "bcf89d3b51e01ae29bf174acdc0069e36a72d1748317676a73b084ca0b2c76be",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L3011:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_nwNmsHs1kcvWbQSCmlDj9241",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "e8b9761ef966fc3cb90c25cc6ba10800b4d8a46704c0c031378bfa1133a4dade",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L3019:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_OIJS3i5NTHDF6wgNkHPn1758",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "59e969fd2a88f23096d07ca49a5e7bf12f356ac5014484569300a8fca1d5a047",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L7991:g2:r2",
+      "gatedToolCallIndex": 2,
+      "rawToolCallIndex": 2,
+      "toolCallId": "call_02_LMypk1DoDF8ns1RuBw9T0783",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "4b16bb46313bdf5257911a99247684d130dfa0251e86193bc980f165312de2da",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L7999:g1:r1",
+      "gatedToolCallIndex": 1,
+      "rawToolCallIndex": 1,
+      "toolCallId": "call_01_22XvoCPVaydSD8QcYGiC0799",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "cecfe752bef6313944411c764e85fd415d6d7ce4aee90b0032194f1797e8300b",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L8165:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_LI333mlAGnFgnwS0awEQ0131",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "0b48c8cd3d218932d4f2df2a95b6eb238c9d8562fc74a42f0d364dde3ca0eefb",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L8175:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_VenoTdgT4eb6zA7aWl3M5761",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "4d01b90c3a5b3c3804082762d1d468b0cac3059b184b58cca64efe25618c1fa6",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-10-16T13-59-52-189Z_01a14503-147c-745b-988d-9bfda6db46b4.jsonl#L8302:g1:r1",
+      "gatedToolCallIndex": 1,
+      "rawToolCallIndex": 1,
+      "toolCallId": "call_01_RH3q2QnMxuwpfU2xB3dq4941",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "9e2edfaa91d9fa0964e837f1f052b6ca5171e9cec67c41b3f09dd20a7e781bde",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L836:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_XS4lzJ1gUMmlTgtEmy0d4337",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "a56bdb5b76c7c65cce30f8fcf9bb37663e9e54e7960fb2d519433b830e32c211",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L838:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_YIzo5VM8d1dOLLVRKP9P8019",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "322eed1fca53428369c35bbece22a0779ff0d845eac082974dbc6026c6a44e98",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L840:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ET_3BWinOBocLlxsxTSnH5Z4132",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "24520aea2071815da8bf279bfc2e4008004b8fca243bb223627251439cfae9ab",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L844:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_QHqILltnaO924UvCOR9c6383",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "51450ff50be937339400b774d05e0eb1b22422008bcd959adffbe379b3820ecd",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L846:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ET_hMCrollHVPJLhuWw8swW6629",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "297282df9b27261fc9a254c132898a8cc8eb5877e573e431dc5ca87683d49336",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L848:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_HkYTzpaDpSHKJZNdhm363102",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "5903353d75d3dea4f72fa1ce95963fbe7c09bf72b79692eaa5499969b75f0325",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L850:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ZRhRlKYPFza70hCzwn2K4533",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "73527dc4c11e5b06dca45f55aa20a6e5df688fb5dfe5d2a2323899f52ca3f063",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L852:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_6yVUaJ0eRDfGJlc0pZMh7492",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "328a4acb37d90f2b2563396be10b4015e313003e29172f73eb5e82f7a27e8086",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L895:g1:r1",
+      "gatedToolCallIndex": 1,
+      "rawToolCallIndex": 1,
+      "toolCallId": "call_01_qgiTRW6QTsPmVf3o9CFT2632",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "c0dd60f90dd23949fa4a48e0b1789baea5825f79726ff2ea581f2f05daadda24",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L898:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_eJuqeMZXB4Vj2glL9eQY5663",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "1f6d1d5266bd50164eff45d20b247e037e31b18e335c07bacafdfde1cef0e303",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L900:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_QSiIKu6asaqgf6QdhXva6705",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "329a1c3f4a6649d1c0782a950bbf672bf05be2841e79a5a4049eacd9cf723aaf",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L926:g1:r1",
+      "gatedToolCallIndex": 1,
+      "rawToolCallIndex": 1,
+      "toolCallId": "call_01_477KjYfvPNEkytbJur8f5513",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "972006aa7e4e7d601241915dfe96a3f39fc55945307f92685a072bd381035e2a",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L929:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_HkxsnRrK2jaSEIiwZOow0173",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "c02073a9096b65e75ec1b36efc48653095518da86620f0c814050ad359d462b1",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L999:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_9yVdgqWKLmd484eBB1QA5354",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "01234d96de35ce7f9a0e393365a34956a089ffd9509f4f25cd53ae399bd128e3",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1092:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_PpMRclMXcqbLopkii6ZN9284",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "cab96d0e7496823141e1b39fe30b484fe12b7523e8ce31e5119f2d3f246f9246",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1138:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_APyfVPny6MWcAdkMZgBQ2194",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "4a4a11ade5568c7d1f905845611d78d857977a520ea003c94ad82a3bfde07615",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1164:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_4VOPAzyX3xsb6lq6xWQc6732",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "cc5d3f68f2e7a5e8d025f707e035da44d3b73bc1aaf7311ad37f81c64baddac7",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1166:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_aMMqCUVdWrvWW7iVCiKd8169",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "44cf67f598d7c3e868c8703310b556e6ac5d6c4dfc195de43eea9e73d621256f",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1170:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_eAUzgu4GRpxPb3yt6zBB9554",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "6a04fd40bc29785770a4e52b3490ea0cff8130345fcb672be68be8725c11b530",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1268:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_gMYdwNMBPgRdd6Dy1GMV7919",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "b9478198d35910efda3b7ed22ce270b32babd0fea045fb7ab9dea155b6af9791",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1304:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_vmpIwx3XLNRtKdO2Vlmd5646",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "24230d57b9a81c26964652dac842db327eda6581592bb259f2fb3573f0dfc291",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1306:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ET_1TBA5qQGWHFVWflxBDNz4082",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "c730dbc6ce3d650ad006c1111fc5c4f043b2fc89e2313ca50d52da1484ab951b",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1308:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_YI6ICfQAz9QkQLl0Mjma1771",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "48c2a71fa777ec188dd448d956a8b22b1d25454751041d991de0c67c9ab3da64",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1314:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_OKA1GqrmkszRICUFkCs75160",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "f517bf5fc5fe76741ccc51c1ea0f48e8f401f51179cf4ce251fdc2b287498b1b",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1338:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_GqTY6OBW4HOXrsPxhQum9791",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "20da7940972f08db93e3099fdcdb996ececea6d72fb6f896e5cfe87002cf91a7",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L1659:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_A5RRAN2xooeKnJw4yyv32152",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "97513791071826e426d2f10265be22fa03830b2d1deece96e2cba65f6b568e13",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-04T00-36-05-069Z_01a1a3fc-054c-72bc-8377-5e0a7bad2253.jsonl#L2971:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_nVjRpfTVxj3PADmPyfMk7908",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "3687ca5a639f7ffb47685dffdc8c2fd8bfa91a5974ad83112310de9ecbf552a3",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L366:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_jTdNkNmsOJIKPyaVvC2B6850",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "f811b0d7bc0eb6f9bed9f4e9057cfb1e43169674e0e67227467b2c8940aaf4c5",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L513:g1:r1",
+      "gatedToolCallIndex": 1,
+      "rawToolCallIndex": 1,
+      "toolCallId": "call_01_fNGVYuxcsGWk0auarzjg1110",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "f825dd70f500fc40ec2b0f1a0a6d03b9ced83c20c4919368b80d161f3cad5ba3",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L538:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_S1WCqVmcJqZn3tW06bZE7364",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "a977c867e33cde86dd724eb48139c937cf7915a710bd370f807dae95d043a41a",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L686:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_P0uuJvIrtus9ks1e5KSZ1960",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "6c2e07d8ef75ce6ac8dccb79ab839d710724725b04c29298ea08c6ac7dc211ea",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-ebt-jbzxtest--/2026-11-06T06-50-02-738Z_01a1af9f-1c71-77f8-9335-04bf2350c28e.jsonl#L1114:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_6g8ghCZxMdje231KdEw56553",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "9e46b64579b902fc49a7406a78ba87f967c05eb2dc616283213d247627116e3e",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-handoff--/2026-12-02T08-49-39-397Z_01a235f1-f644-7265-8449-de3ca7f275b9.jsonl#L762:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_bOnE7I2y0ZVITWl9nLlj5038",
+      "toolName": "codemode",
+      "family": "pure_e106",
+      "inputSha256": "34d071930538a07ae34fb255cef7d5ac34581a4600070b90dd0fd2e059f883f2",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-rsi-dev--/2026-10-21T09-42-33-914Z_01a15dd7-4eb9-70d0-98f7-982cd0c1e641.jsonl#L813:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ET_8DC6AHEXxfKfEOLsgCm97245",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "43b7def1b56334372f4fd2bffd4f915b18ba034aaecdbad5f1089147b834496d",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-rsi-dev--/2026-10-21T09-42-33-914Z_01a15dd7-4eb9-70d0-98f7-982cd0c1e641.jsonl#L943:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_ET_aTAS6TNff582td6uFQlG3303",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "fe98c5b8fd5832f654fb68dbd781fe3b4409a1cc463ebe773500cbafa40aab30",
+      "codes": [
+        "E106"
+      ]
+    },
+    {
+      "callUid": "--home-ebt-rsi-dev--/2026-10-21T09-42-33-914Z_01a15dd7-4eb9-70d0-98f7-982cd0c1e641.jsonl#L1430:g0:r0",
+      "gatedToolCallIndex": 0,
+      "rawToolCallIndex": 0,
+      "toolCallId": "call_00_dLrXjJxNxft1sygqT1C56015",
+      "toolName": "bash",
+      "family": "pure_e106",
+      "inputSha256": "c54d84c882cb4a5e80a8b95b0cafb36022f11d9c2e9f986a34744d0232b09ecc",
+      "codes": [
+        "E106"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+// L3: Root entry point for an ebt-basic-goal Typst >= 0.15 project.
+// Emits static metadata from spec/* and state/*, then runs ONE #context pass
+// to derive <check-report>, <vcrm>, <rvtm>, and <metrics> and render live views.
+
+#import "lib/checks.typ": evaluate-all, render-dashboard, render-vcrm, render-rvtm, render-coupling
+
+#set document(title: "ebt-basic-goal Specification")
+#set page(paper: "a4", margin: (x: 16mm, y: 16mm))
+#set text(font: "Libertinus Serif", size: 9pt)
+#show raw: set text(font: "DejaVu Sans Mono", size: 7.8pt)
+#set heading(numbering: "1.1")
+
+#let phase = sys.inputs.at("phase", default: "pre")
+#let strict = sys.inputs.at("strict", default: "false") == "true"
+
+#align(center)[
+  #text(size: 16pt, weight: "bold")[Goal-TODO Formal Engineering Specification]
+  #v(2pt)
+  #text(size: 8.5pt, fill: luma(90))[Schema: `ebt-basic-goal` · Engine: `Typst >= 0.15` (`typst eval --in`)]
+]
+#v(6pt)
+
+// Placeholder heading for executive dashboard (rendered directly below inside single context pass)
+= Verification Dashboard & Derived Matrices
+
+#context {
+  let goals = query(<goal>).map(m => m.value)
+  let evidences = query(<evidence>).map(m => m.value)
+  let algos = query(<algo>).map(m => m.value)
+  let layers = query(<layer>).map(m => m.value)
+  let modules = query(<module>).map(m => m.value)
+  let reqs = query(<req>).map(m => m.value)
+  let todos = query(<todo>).map(m => m.value)
+  let probes = query(<probe-run>).map(m => m.value)
+  let deltas = query(<delta>).map(m => m.value)
+
+  let res = evaluate-all(
+    phase: phase,
+    strict: strict,
+    goals: goals,
+    evidences: evidences,
+    algos: algos,
+    layers: layers,
+    modules: modules,
+    reqs: reqs,
+    todos: todos,
+    probes: probes,
+    deltas: deltas,
+  )
+
+  // Emit labels directly on metadata(...) inside #context (Typst 0.15 requirement).
+  [
+    #metadata(res.report) <check-report>
+    #metadata(res.vcrm) <vcrm>
+    #metadata(res.rvtm) <rvtm>
+    #metadata(res.metrics) <metrics>
+    #render-dashboard(res.report, res.metrics)
+    == VCRM (Verification Cross-Reference Matrix — IADT)
+    #render-vcrm(res.vcrm)
+    == RVTM (Requirements Verification Traceability Matrix)
+    #render-rvtm(res.rvtm)
+    == Coupling & Cohesion Diagnostics
+    #render-coupling(res.metrics)
+  ]
+}
+
+#pagebreak()
+
+// L1: Low-frequency specification layer
+#include "spec/00-goal.typ"
+#include "spec/10-evidence.typ"
+#include "spec/20-algorithm.typ"
+#include "spec/30-topology.typ"
+#include "spec/40-requirements.typ"
+
+#pagebreak()
+
+// L2: High-frequency dynamic execution state layer
+#include "state/todo.typ"
+#include "state/probes.typ"
+#include "state/changelog.typ"

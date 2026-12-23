@@ -8,9 +8,9 @@ import {
   type PenState,
   type VtCell,
   type VtSnapshot,
-} from "./vt100-cells.ts";
+} from "./vt100/cells.ts";
 
-export type { SeverityClass, VtCell, VtSnapshot } from "./vt100-cells.ts";
+export type { SeverityClass, VtCell, VtSnapshot } from "./vt100/cells.ts";
 
 export class Vt100Screen {
   private cols: number;

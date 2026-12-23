@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { CM_PRIME_CARD, HELP_TEXT, parseCliArgs } from "./cli/args.ts";
-import { renderExplainAll, renderExplainCode } from "./cli/explain.ts";
-import { runAgyHook } from "./cli/hook-agy.ts";
-import { runPiHook, runPiHookServer } from "./cli/hook-pi.ts";
-import { runSelftest } from "./cli/selftest.ts";
-import { evaluateAudit, renderAuditAscii } from "./core/audit.ts";
+import { CM_PRIME_CARD, HELP_TEXT, parseCliArgs } from "./cli/commands/args.ts";
+import { renderExplainAll, renderExplainCode } from "./cli/commands/explain.ts";
+import { runAgyHook } from "./cli/hooks/agy.ts";
+import { runPiHook, runPiHookServer } from "./cli/hooks/pi/server.ts";
+import { runSelftest } from "./cli/selftest/runner.ts";
+import { evaluateAudit, renderAuditAscii } from "./core/audit/git-audit.ts";
 import { loadConfig } from "./core/config.ts";
 import {
   type Diagnostic,
@@ -13,7 +13,7 @@ import {
   renderDiagnosticsAscii,
   renderVerdictJson,
   type Verdict,
-} from "./core/diagnostic.ts";
+} from "./core/diagnostics/diagnostic.ts";
 import { evaluateCommand, evaluateFile, evaluatePathWrite } from "./core/engine.ts";
 import { APP_VERSION } from "./version.ts";
 

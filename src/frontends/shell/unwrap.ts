@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { SourceSpan } from "../../core/diagnostic.ts";
+import type { SourceSpan } from "../../core/diagnostics/diagnostic.ts";
 import type {
   Compound,
   ParseIssue,
@@ -19,7 +19,7 @@ import {
   findStdinHeredoc,
   getPipelineLeafCommandName,
   unwrapPrefixWrappers,
-} from "./wrappers.ts";
+} from "./unwrap/wrappers.ts";
 
 export interface InspectedCommand {
   readonly commandName: string;

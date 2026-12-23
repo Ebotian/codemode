@@ -1,6 +1,6 @@
 import type { BoundaryContext } from "../core/boundary.ts";
 import { type CmConfig, DEFAULT_CONFIG } from "../core/config.ts";
-import { sanitizeSingleLine } from "../core/diagnostic.ts";
+import { sanitizeSingleLine } from "../core/diagnostics/diagnostic.ts";
 import { evaluateCodemode, evaluateCommand } from "../core/engine.ts";
 import type { CorpusEntry, CorpusSourceId, CorpusSourceStatus } from "./sources.ts";
 

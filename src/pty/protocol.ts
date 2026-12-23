@@ -13,12 +13,28 @@ export const DEFAULT_MAX_LINES = 120;
 export const DEFAULT_MAX_BYTES = 8192;
 export const DEFAULT_IDLE_EXIT_MS = 600_000;
 export const DEFAULT_STEP_TIMEOUT_MS = 15_000;
-export const MAX_STEP_TIMEOUT_MS = 30_000;
+export const EVAL_STEP_TIMEOUT_MS = 30_000;
+export const MAX_STEP_TIMEOUT_MS = 300_000;
 
-export function clampStepTimeoutMs(requested: number | undefined, fallbackMs: number): number {
+export function resolveMaxStepTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.CM_PTY_MAX_TIMEOUT_MS?.trim();
+  if (raw !== undefined && raw.length > 0) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.min(Math.max(1, Math.trunc(parsed)), MAX_STEP_TIMEOUT_MS);
+    }
+  }
+  return MAX_STEP_TIMEOUT_MS;
+}
+
+export function clampStepTimeoutMs(
+  requested: number | undefined,
+  fallbackMs: number,
+  maxMs: number = resolveMaxStepTimeoutMs(),
+): number {
   const base =
     requested !== undefined && Number.isFinite(requested) && requested > 0 ? requested : fallbackMs;
-  return Math.min(Math.max(1, Math.trunc(base)), MAX_STEP_TIMEOUT_MS);
+  return Math.min(Math.max(1, Math.trunc(base)), maxMs);
 }
 
 export type SessionState = "ready" | "running" | "alt-screen" | "exited";

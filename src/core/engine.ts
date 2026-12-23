@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { unwrapShellScript } from "../frontends/shell/unwrap.ts";
-import { evaluateCodeFile, evaluateCodeSnippet } from "../rules/code.ts";
-import { evaluateShellBoundary } from "../rules/shell-boundary.ts";
-import { evaluateShellHygiene } from "../rules/shell-hygiene.ts";
-import { evaluateShellToolchain } from "../rules/shell-toolchain.ts";
+import { evaluateShellBoundary } from "../rules/shell/boundary.ts";
+import { evaluateShellHygiene } from "../rules/shell/hygiene.ts";
+import { evaluateShellToolchain } from "../rules/shell/toolchain.ts";
+import { evaluateCodeFile, evaluateCodeSnippet } from "../rules/ts/code.ts";
 import { type BoundaryContext, buildBoundaryContext, checkWriteBoundary } from "./boundary.ts";
 import type { DiagnosticCode } from "./codes.ts";
+import type { ToolAvailabilityOverride } from "./config/tool-probe.ts";
 import { type CmConfig, type ContractEditMode, resolveEffectiveSeverity } from "./config.ts";
 import {
   type Diagnostic,
@@ -15,9 +16,8 @@ import {
   makeVerdict,
   type SourceSpan,
   type Verdict,
-} from "./diagnostic.ts";
-import { applyShellPragmas } from "./shell-pragma.ts";
-import type { ToolAvailabilityOverride } from "./tool-probe.ts";
+} from "./diagnostics/diagnostic.ts";
+import { applyShellPragmas } from "./pragma/shell.ts";
 
 export interface CommandEvalInput {
   readonly command: string;

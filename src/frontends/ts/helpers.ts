@@ -1,5 +1,9 @@
 import ts from "typescript";
-import { type Diagnostic, formatFileRepro, type SourceSpan } from "../../core/diagnostic.ts";
+import {
+  type Diagnostic,
+  formatFileRepro,
+  type SourceSpan,
+} from "../../core/diagnostics/diagnostic.ts";
 
 export function getScriptKind(filePath: string): ts.ScriptKind {
   if (filePath.endsWith(".tsx")) return ts.ScriptKind.TSX;

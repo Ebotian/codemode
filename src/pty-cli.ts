@@ -1,8 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parsePtyArgs } from "./pty/args.ts";
-import { sendDaemonRequest } from "./pty/client.ts";
-import { runDaemon } from "./pty/daemon.ts";
+import { parsePtyArgs } from "./pty/cli/args.ts";
 import {
   formatListOutput,
   formatLogOutput,
@@ -12,7 +10,7 @@ import {
   formatStepOutput,
   PRIME_CARD,
   PTY_HELP_TEXT,
-} from "./pty/format.ts";
+} from "./pty/cli/format.ts";
 import {
   type DaemonRequest,
   type DaemonResponse,
@@ -23,7 +21,9 @@ import {
   PTY_VERSION,
   resolveSocketPath,
 } from "./pty/protocol.ts";
-import { runPtySelftest } from "./pty/selftest.ts";
+import { sendDaemonRequest } from "./pty/rpc/client.ts";
+import { runDaemon } from "./pty/rpc/daemon.ts";
+import { runPtySelftest } from "./pty/selftest/runner.ts";
 
 function computeDriverSha256(): string {
   try {

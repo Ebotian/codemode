@@ -4,7 +4,7 @@ import {
   formatFileRepro,
   formatShellRepro,
   type SourceSpan,
-} from "../../core/diagnostic.ts";
+} from "../../core/diagnostics/diagnostic.ts";
 import {
   containsCallTo,
   extractPathArg,

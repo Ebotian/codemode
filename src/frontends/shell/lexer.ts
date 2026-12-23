@@ -1,4 +1,4 @@
-import type { SourceSpan } from "../../core/diagnostic.ts";
+import type { SourceSpan } from "../../core/diagnostics/diagnostic.ts";
 import type { ParseIssue, RedirectOp, ShellComment, Word } from "./ast.ts";
 import {
   advance,
@@ -10,8 +10,8 @@ import {
   makeSpan,
   peek,
   skipComment,
-} from "./lexer-cursor.ts";
-import { readWord } from "./lexer-quotes.ts";
+} from "./lexer/cursor.ts";
+import { readWord } from "./lexer/quotes.ts";
 
 export type ShellOp = "&&" | "||" | ";;" | ";" | "|&" | "|" | "&" | "(" | ")" | "\n";
 
