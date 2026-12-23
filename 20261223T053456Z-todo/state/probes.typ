@@ -18,3 +18,51 @@
   status: "pass",
   metrics: (tests_pass: 3, tests_fail: 0, asserts: 24, z3_version: "4.16.0"),
 )
+
+#probe-run(
+  id: "PR-002",
+  ts: "20261223T125933Z",
+  seq: 0,
+  targets: ("REQ-TS-001", "TODO-001"),
+  tier: "fv",
+  cmd: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/ts-erasure-invariants.smt2 --expect-unsat 3",
+  probe-rev: 9,
+  status: "pass",
+  metrics: (unsat_queries: 3, z3_version: "4.16.0"),
+)
+
+#probe-run(
+  id: "PR-003",
+  ts: "20261223T125933Z",
+  seq: 1,
+  targets: ("REQ-TS-001", "TODO-001"),
+  tier: "live",
+  cmd: "bun test tests/frontends/erasable-ts.test.ts",
+  probe-rev: 9,
+  status: "pass",
+  metrics: (tests_pass: 3, tests_fail: 0, asserts: 1191, quickjs_version: "3.6.2"),
+)
+
+#probe-run(
+  id: "PR-004",
+  ts: "20261223T125933Z",
+  seq: 2,
+  targets: ("REQ-TS-002", "TODO-001"),
+  tier: "fv",
+  cmd: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/ts-wrapper-coords.smt2 --expect-unsat 2",
+  probe-rev: 6,
+  status: "pass",
+  metrics: (unsat_queries: 2, z3_version: "4.16.0"),
+)
+
+#probe-run(
+  id: "PR-005",
+  ts: "20261223T125933Z",
+  seq: 3,
+  targets: ("REQ-TS-002", "TODO-001"),
+  tier: "live",
+  cmd: "bun test tests/frontends/erasable-ts-reject.test.ts",
+  probe-rev: 6,
+  status: "pass",
+  metrics: (tests_pass: 16, tests_fail: 0, asserts: 106),
+)

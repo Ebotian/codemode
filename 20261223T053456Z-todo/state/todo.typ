@@ -17,7 +17,7 @@
   reqs: ("REQ-TS-001", "REQ-TS-002"),
   modules: ("mod.ts_erasable",),
   deps: ("TODO-000",),
-  status: "pending",
+  status: "verified",
 )
 
 #todo(

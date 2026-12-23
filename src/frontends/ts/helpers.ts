@@ -24,7 +24,10 @@ export function nodeToSpan(sf: ts.SourceFile, node: ts.Node): SourceSpan {
     startLine: start.line + 1,
     startCol: start.character + 1,
     endLine: end.line + 1,
-    endCol: Math.max(start.character + 1, end.character + 1),
+    endCol:
+      end.line === start.line
+        ? Math.max(start.character + 1, end.character + 1)
+        : end.character + 1,
   };
 }
 
