@@ -8,7 +8,7 @@
   reqs: ("REQ-FV-001",),
   modules: ("mod.verify_fv",),
   deps: (),
-  status: "pending",
+  status: "verified",
 )
 
 #todo(
