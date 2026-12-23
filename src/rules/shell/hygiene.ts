@@ -24,16 +24,6 @@ const FALLIBLE_PIPE_PRODUCERS = new Set([
   "rustc",
 ]);
 
-const INFO_QUERY_FLAGS = new Set([
-  "--version",
-  "-V",
-  "--help",
-  "-h",
-  "--list",
-  "-dumpversion",
-  "--dumpversion",
-]);
-
 const SAFE_ABSOLUTE_PRODUCERS = new Set([
   "ls",
   "cat",
@@ -109,18 +99,38 @@ const BUN_BUILTIN_HELP_SUBCOMMANDS = new Set([
 ]);
 const INLINE_EXEC_FLAGS = new Set(["-c", "-e", "--eval", "-p", "--print", "-m"]);
 
+const RUSTC_STANDALONE_PRINT_ITEMS = new Set([
+  "calling-conventions",
+  "cfg",
+  "code-models",
+  "deployment-target",
+  "host-tuple",
+  "relocation-models",
+  "split-debuginfo",
+  "stack-protector-strategies",
+  "sysroot",
+  "target-cpus",
+  "target-features",
+  "target-libdir",
+  "target-list",
+  "tls-models",
+]);
+
 function isRustcReadonlyPrintQuery(preDashArgs: readonly string[]): boolean {
   let sawPrint = false;
   for (let i = 0; i < preDashArgs.length; i++) {
     const a = preDashArgs[i] ?? "";
     if (a === "--print") {
-      if (i + 1 >= preDashArgs.length) return false;
+      const val = preDashArgs[i + 1];
+      if (val === undefined || !RUSTC_STANDALONE_PRINT_ITEMS.has(val)) return false;
       sawPrint = true;
       i++;
       continue;
     }
     if (a.startsWith("--print=")) {
-      sawPrint = a.length > "--print=".length;
+      const val = a.slice("--print=".length);
+      if (!RUSTC_STANDALONE_PRINT_ITEMS.has(val)) return false;
+      sawPrint = true;
       continue;
     }
     if (a === "--target") {
@@ -141,9 +151,11 @@ function isRustcReadonlyPrintQuery(preDashArgs: readonly string[]): boolean {
   return sawPrint;
 }
 
+const COMPILER_DUMP_VERSION_TOOLS = new Set(["gcc", "g++", "clang", "clang++", "cc", "c++"]);
+const LIST_FLAG_TOOLS = new Set(["cargo", "cmake", "ninja"]);
+
 function isPureToolInfoQuery(commandName: string, argVals: readonly string[]): boolean {
   if (argVals.length === 0) return false;
-  if (argVals.every((a) => INFO_QUERY_FLAGS.has(a))) return true;
 
   const dashIdx = argVals.indexOf("--");
   const preDash = dashIdx >= 0 ? argVals.slice(0, dashIdx) : argVals;
@@ -162,8 +174,8 @@ function isPureToolInfoQuery(commandName: string, argVals: readonly string[]): b
         i++;
         continue;
       }
-      if (!a.startsWith("-")) {
-        // Reached user script operand (e.g. 'node missing.js --help'): trailing flags belong to script
+      if (a === "-" || !a.startsWith("-")) {
+        // Reached stdin '-' or user script operand: trailing flags belong to script
         return false;
       }
     }
@@ -176,7 +188,7 @@ function isPureToolInfoQuery(commandName: string, argVals: readonly string[]): b
       const a = preDash[i] ?? "";
       if (INLINE_EXEC_FLAGS.has(a) || a === "run" || a === "x") return false;
       if (a === "--help" || a === "-h" || a === "--version" || a === "-V") return true;
-      if (!a.startsWith("-")) {
+      if (a === "-" || !a.startsWith("-")) {
         if (!seenSubcmd && BUN_BUILTIN_HELP_SUBCOMMANDS.has(a)) {
           seenSubcmd = true;
           continue;
@@ -200,9 +212,9 @@ function isPureToolInfoQuery(commandName: string, argVals: readonly string[]): b
       a === "-h" ||
       a === "--version" ||
       a === "-V" ||
-      ((commandName === "cargo" || commandName === "cmake") && a === "--list") ||
-      a === "-dumpversion" ||
-      a === "--dumpversion",
+      (LIST_FLAG_TOOLS.has(commandName) && a === "--list") ||
+      (COMPILER_DUMP_VERSION_TOOLS.has(commandName) &&
+        (a === "-dumpversion" || a === "--dumpversion")),
   );
 }
 

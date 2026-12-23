@@ -51,7 +51,7 @@ function isErasedModifier(mod: ts.ModifierLike): boolean {
 
 function isTypeOnlyNode(node: ts.Node): boolean {
   return (
-    ts.isTypeNode(node) ||
+    (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ||
     ts.isTypeParameterDeclaration(node) ||
     (ts.isHeritageClause(node) && node.token === ts.SyntaxKind.ImplementsKeyword) ||
     (ts.isParameter(node) && ts.isIdentifier(node.name) && node.name.text === "this") ||
@@ -62,12 +62,7 @@ function isTypeOnlyNode(node: ts.Node): boolean {
 
 function unwrapTypeWrapper(node: ts.Node): ts.Node {
   let cur = node;
-  while (
-    ts.isAsExpression(cur) ||
-    ts.isSatisfiesExpression(cur) ||
-    ts.isNonNullExpression(cur) ||
-    ts.isExpressionWithTypeArguments(cur)
-  ) {
+  while (ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isNonNullExpression(cur)) {
     cur = cur.expression;
   }
   return cur;
@@ -152,6 +147,7 @@ function collectRuntimeChildren(
     if (isTs && isTypeOnlyNode(unwrapped)) return;
     if (isTs && ts.isModifierLike(unwrapped) && isErasedModifier(unwrapped)) return;
     if (isTs && ts.isQuestionToken(unwrapped) && ts.isPropertyDeclaration(node)) return;
+    if (isTs && ts.isQuestionToken(unwrapped) && ts.isMethodDeclaration(node)) return;
     if (isTs && ts.isQuestionToken(unwrapped) && ts.isParameter(node)) return;
     if (isTs && ts.isExclamationToken(unwrapped) && ts.isPropertyDeclaration(node)) return;
     if (ts.isImportClause(unwrapped) && isTs && unwrapped.isTypeOnly) return;

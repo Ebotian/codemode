@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { findUpwardTddRoot } from "../../core/boundary.ts";
 import type { DiagnosticCode } from "../../core/codes.ts";
@@ -42,6 +42,33 @@ export function pickExistingDir(candidates: readonly (string | undefined)[]): st
     }
   }
   return process.cwd();
+}
+
+export function resolveHookCwd(rawCwd: string | undefined): {
+  readonly cwd: string;
+  readonly cwdUncertain: boolean;
+} {
+  if (rawCwd === undefined) {
+    return { cwd: process.cwd(), cwdUncertain: false };
+  }
+  if (rawCwd.trim().length === 0) {
+    return { cwd: process.cwd(), cwdUncertain: true };
+  }
+  try {
+    const st = statSync(rawCwd);
+    if (st.isDirectory()) {
+      return { cwd: path.resolve(rawCwd), cwdUncertain: false };
+    }
+  } catch (err) {
+    void err;
+  }
+  return { cwd: path.resolve(rawCwd), cwdUncertain: true };
+}
+
+export function joinOsPath(cwd: string, target: string): string {
+  if (path.isAbsolute(target)) return target;
+  const trimmed = cwd.replace(/\/+$/, "");
+  return `${trimmed.length > 0 ? trimmed : "/"}/${target}`;
 }
 
 export function isInsideDir(baseDir: string, absTarget: string): boolean {
@@ -177,10 +204,15 @@ export function formatBlockedJsonl(
   for (const d of selected) {
     const isToolPrio = d.code === "W203" || d.code === "W204";
     const canExempt = kind !== "path" && isToolPrio && config.toolPriority.hookGate !== "strict";
+    const includeCoords =
+      d.span.startLine > 1 || (kind === "codemode" && (d.code === "E403" || d.code === "E004"));
     const entry: Record<string, unknown> = {
       blocked: true,
       code: d.code,
-      ...(d.span.startLine > 1 ? { line: d.span.startLine } : {}),
+      ...(includeCoords ? { line: d.span.startLine } : {}),
+      ...(kind === "codemode" && (d.code === "E403" || d.code === "E004")
+        ? { col: d.span.startCol }
+        : {}),
       reason: buildReasonText(d),
       ...(d.snippet !== undefined && d.snippet.length > 0
         ? { snippet: sanitizeSingleLine(toPureAscii(d.snippet), 80) }

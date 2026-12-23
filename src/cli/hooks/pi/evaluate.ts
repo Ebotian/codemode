@@ -3,13 +3,15 @@ import {
   type AppliedFixRecord,
   autofixCodemodeScript,
   autofixShellCommand,
+  R_MANUAL,
+  R_SAFETY,
 } from "../../../core/autofix/autofix.ts";
 import type { BoundaryContext, ReadonlyCheckFn } from "../../../core/boundary.ts";
 import type { ToolAvailabilityOverride } from "../../../core/config/tool-probe.ts";
 import type { CmConfig } from "../../../core/config.ts";
 import { evaluateCodemode, evaluateCommand, evaluatePathWrite } from "../../../core/engine.ts";
 import { extractCodemodeAllowCodes } from "../../../core/pragma/codemode.ts";
-import { buildHookCommandConfig, formatBlockedJsonl, pickExistingDir } from "../common.ts";
+import { buildHookCommandConfig, formatBlockedJsonl, resolveHookCwd } from "../common.ts";
 import {
   buildPiBoundary,
   type CachedReadonlyVerdict,
@@ -200,6 +202,7 @@ export function evaluateBashHookPayload(
   hookConfig: CmConfig,
   availableTools?: ToolAvailabilityOverride,
   autofixMode: "on" | "off" = "off",
+  cwdUncertain = false,
 ): PiHookDecision {
   const field = extractSingleActiveKey(input, BASH_KEYS);
   if (!field.ok) return makeInternalDeny(reqId, field.reason);
@@ -217,12 +220,18 @@ export function evaluateBashHookPayload(
     return withId(reqId, { decision: "allow" });
   }
   if (autofixMode === "on") {
-    const fixed = autofixShellCommand(cmd, {
-      cwd,
-      boundary,
-      hookConfig,
-      ...(availableTools !== undefined ? { availableTools } : {}),
-    });
+    const fixed = autofixShellCommand(
+      cmd,
+      {
+        cwd,
+        ...(cwdUncertain ? { cwdUncertain: true } : {}),
+        boundary,
+        hookConfig,
+        ...(availableTools !== undefined ? { availableTools } : {}),
+      },
+      0,
+      verdict,
+    );
     if (fixed.ok && fixed.changed) {
       return withId(reqId, {
         decision: "allow",
@@ -245,6 +254,7 @@ export function evaluateCodemodeHookPayload(
   hookConfig: CmConfig,
   availableTools?: ToolAvailabilityOverride,
   autofixMode: "on" | "off" = "off",
+  cwdUncertain = false,
 ): PiHookDecision {
   const field = extractSingleActiveKey(input, CODEMODE_KEYS);
   if (!field.ok) return makeInternalDeny(reqId, field.reason);
@@ -261,45 +271,70 @@ export function evaluateCodemodeHookPayload(
     },
     hookConfig,
   );
-  if (verdict.ok) {
-    const exemptCodes = extractCodemodeAllowCodes(
-      code,
-      hookConfig.toolPriority.hookGate !== "strict",
-    );
-    return withId(
-      reqId,
-      exemptCodes.length > 0 ? { decision: "allow", exemptCodes } : { decision: "allow" },
-    );
-  }
-  if (autofixMode === "on") {
-    const fixed = autofixCodemodeScript(
-      code,
-      {
-        cwd,
-        boundary,
-        hookConfig,
-        ...(availableTools !== undefined ? { availableTools } : {}),
-      },
-      hasRoConstraint,
-    );
-    if (fixed.ok) {
+  if (autofixMode === "off") {
+    if (verdict.ok) {
       const exemptCodes = extractCodemodeAllowCodes(
-        fixed.rewritten,
+        code,
         hookConfig.toolPriority.hookGate !== "strict",
       );
-      return withId(reqId, {
-        decision: "allow",
-        ...(exemptCodes.length > 0 ? { exemptCodes } : {}),
-        ...(fixed.changed
-          ? { rewrite: { key: field.key, value: fixed.rewritten, fixes: fixed.fixes } }
-          : {}),
-      });
+      return withId(
+        reqId,
+        exemptCodes.length > 0 ? { decision: "allow", exemptCodes } : { decision: "allow" },
+      );
     }
+    return withId(reqId, {
+      decision: "deny",
+      reason: formatBlockedJsonl(verdict.diagnostics, "codemode", hookConfig),
+    });
   }
-  return withId(reqId, {
-    decision: "deny",
-    reason: formatBlockedJsonl(verdict.diagnostics, "codemode", hookConfig),
-  });
+
+  // Keep original redline & manual veto authority before attempting TS erasure / autofix
+  const hasVeto = verdict.diagnostics.some(
+    (d) => d.severity === "error" && (R_SAFETY.has(d.code) || R_MANUAL.has(d.code)),
+  );
+  if (hasVeto) {
+    return withId(reqId, {
+      decision: "deny",
+      reason: formatBlockedJsonl(verdict.diagnostics, "codemode", hookConfig),
+    });
+  }
+
+  const fixed = autofixCodemodeScript(
+    code,
+    {
+      cwd,
+      ...(cwdUncertain ? { cwdUncertain: true } : {}),
+      boundary,
+      hookConfig,
+      ...(availableTools !== undefined ? { availableTools } : {}),
+    },
+    hasRoConstraint,
+    verdict,
+  );
+  if (fixed.ok) {
+    const exemptCodes = extractCodemodeAllowCodes(
+      fixed.rewritten,
+      hookConfig.toolPriority.hookGate !== "strict",
+    );
+    return withId(reqId, {
+      decision: "allow",
+      ...(exemptCodes.length > 0 ? { exemptCodes } : {}),
+      ...(fixed.changed
+        ? { rewrite: { key: field.key, value: fixed.rewritten, fixes: fixed.fixes } }
+        : {}),
+    });
+  }
+  const denyDiags =
+    fixed.diagnostics !== undefined && fixed.diagnostics.length > 0
+      ? fixed.diagnostics
+      : verdict.diagnostics;
+  if (denyDiags.length > 0) {
+    return withId(reqId, {
+      decision: "deny",
+      reason: formatBlockedJsonl(denyDiags, "codemode", hookConfig),
+    });
+  }
+  return makeInternalDeny(reqId, fixed.reason ?? "codemode autofix rejected");
 }
 
 export function evaluateParsedPiPayload(
@@ -313,7 +348,7 @@ export function evaluateParsedPiPayload(
     return withId(reqId, { decision: "allow" });
   }
   const input = payload.input;
-  const cwd = pickExistingDir([payload.cwd]);
+  const { cwd, cwdUncertain } = resolveHookCwd(payload.cwd);
   const globs = normalizeGlobs(payload.policy?.readonlyGlobs);
   const config = buildPiConfig(payload.policy, globs);
   const autofixMode: "on" | "off" = payload.policy?.autofix === "on" ? "on" : "off";
@@ -329,6 +364,9 @@ export function evaluateParsedPiPayload(
     const field = extractSingleActiveKey(input, PATH_KEYS);
     if (!field.ok) return makeInternalDeny(reqId, field.reason);
     if (!hasRoConstraint) return withId(reqId, { decision: "allow" });
+    if (cwdUncertain && !path.isAbsolute(field.value)) {
+      return makeInternalDeny(reqId, "explicit cwd does not exist");
+    }
     const absTarget = path.resolve(cwd, field.value);
     const verdict = evaluatePathWrite(
       { filePath: absTarget, cwd, boundary, mode: "strict" },
@@ -352,6 +390,7 @@ export function evaluateParsedPiPayload(
       hookConfig,
       availableTools,
       autofixMode,
+      cwdUncertain,
     );
   }
   return evaluateCodemodeHookPayload(
@@ -363,7 +402,53 @@ export function evaluateParsedPiPayload(
     hookConfig,
     availableTools,
     autofixMode,
+    cwdUncertain,
   );
+}
+
+export function evaluatePiCallDiagnostics(
+  payload: PiHookPayload,
+  ctx?: PiHookEvalContext,
+): { readonly ok: boolean; readonly codes: readonly string[] } {
+  const { cwd } = resolveHookCwd(payload.cwd);
+  const globs = normalizeGlobs(payload.policy?.readonlyGlobs);
+  const config = buildHookCommandConfig(buildPiConfig(payload.policy, globs));
+  const { boundary } = buildPiBoundary(cwd, payload.policy, globs, ctx?.tddCache);
+  const availableTools = resolvePolicyAvailableTools(payload.policy, ctx?.availableTools);
+  const input = payload.input;
+  if (payload.toolName === "bash") {
+    const field = extractSingleActiveKey(input, BASH_KEYS);
+    if (!field.ok) return { ok: false, codes: ["HOOK_INTERNAL"] };
+    const v = evaluateCommand(
+      { command: field.value, cwd, boundary, ...(availableTools ? { availableTools } : {}) },
+      config,
+    );
+    const codes = [
+      ...new Set(v.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)),
+    ].sort();
+    return { ok: v.ok, codes };
+  }
+  if (payload.toolName === "codemode") {
+    const field = extractSingleActiveKey(input, CODEMODE_KEYS);
+    if (!field.ok) return { ok: false, codes: ["HOOK_INTERNAL"] };
+    const v = evaluateCodemode(
+      {
+        code: field.value,
+        sourceName: "codemode.js",
+        cwd,
+        boundary,
+        allowDynamicShell: true,
+        checkStaticPathWrites: false,
+        ...(availableTools ? { availableTools } : {}),
+      },
+      config,
+    );
+    const codes = [
+      ...new Set(v.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)),
+    ].sort();
+    return { ok: v.ok, codes };
+  }
+  return { ok: true, codes: [] };
 }
 
 export function evaluatePiHookInput(rawStdin: string, ctx?: PiHookEvalContext): PiHookDecision {
@@ -384,6 +469,10 @@ export async function evaluatePiHookInputAsync(
   if (execCmd.length === 0) {
     return evaluateParsedPiPayload(payload, ctx);
   }
+  const { cwd, cwdUncertain } = resolveHookCwd(payload.cwd);
+  if (cwdUncertain) {
+    return makeInternalDeny(payload.id, "explicit cwd does not exist for readonlyExec");
+  }
   const roCache = new Map<string, CachedReadonlyVerdict>();
   const pendingTargets = new Set<string>();
   const recordingCheck: ReadonlyCheckFn = (absTarget) => {
@@ -394,7 +483,6 @@ export async function evaluatePiHookInputAsync(
   };
   const pass1 = evaluateParsedPiPayload(payload, ctx, recordingCheck);
   if (pendingTargets.size === 0) return pass1;
-  const cwd = pickExistingDir([payload.cwd]);
   await Promise.all(
     [...pendingTargets].map((target) => runReadonlyExecAsync(execCmd, cwd, target, roCache)),
   );

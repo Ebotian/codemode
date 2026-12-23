@@ -80,6 +80,118 @@ function collectTsFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+function parseSpecScatter(reqTypPath: string): number {
+  if (!existsSync(reqTypPath)) return 0;
+  const text = readFileSync(reqTypPath, "utf8");
+  const blocks = text.split("#req(").slice(1);
+  let maxScatter = 0;
+  for (const blk of blocks) {
+    const ownersRaw = /owners:\s*\(([^)]*)\)/.exec(blk)?.[1] ?? "";
+    const mods = new Set<string>();
+    for (const entry of parseTypstArray(ownersRaw)) {
+      const modId = entry.split("::")[0] ?? entry;
+      if (modId.length > 0) mods.add(modId);
+    }
+    if (mods.size > maxScatter) maxScatter = mods.size;
+  }
+  return maxScatter;
+}
+
+function measureAstModuleCohesion(
+  m: SpecModuleDef,
+  rootDir: string,
+  pathToMod: Map<string, SpecModuleDef>,
+  adj: Map<string, string[]>,
+): number | null {
+  const startAbs = path.resolve(rootDir, m.path);
+  if (!existsSync(startAbs)) return null;
+  // Collect cluster: entry file plus non-V_spec local helper files reachable from it
+  const cluster = new Set<string>([startAbs]);
+  const stack = [...(adj.get(startAbs) ?? [])];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (cur === undefined || cluster.has(cur) || !existsSync(cur)) continue;
+    const hit = pathToMod.get(cur);
+    if (hit !== undefined && hit.id !== m.id) continue;
+    cluster.add(cur);
+    for (const nxt of adj.get(cur) ?? []) {
+      if (!cluster.has(nxt)) stack.push(nxt);
+    }
+  }
+  const localFns = new Set<string>();
+  const importedExtFns = new Set<string>();
+  const parsedFiles: ts.SourceFile[] = [];
+  for (const f of cluster) {
+    const src = readFileSync(f, "utf8");
+    const sf = ts.createSourceFile(f, src, ts.ScriptTarget.ESNext, false, ts.ScriptKind.TS);
+    parsedFiles.push(sf);
+    const collectDecl = (n: ts.Node): void => {
+      if (ts.isFunctionDeclaration(n) && n.name !== undefined) localFns.add(n.name.text);
+      else if (
+        ts.isVariableDeclaration(n) &&
+        ts.isIdentifier(n.name) &&
+        n.initializer !== undefined &&
+        (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))
+      ) {
+        localFns.add(n.name.text);
+      } else if (ts.isMethodDeclaration(n) && ts.isIdentifier(n.name)) {
+        localFns.add(n.name.text);
+      }
+      if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier)) {
+        const spec = n.moduleSpecifier.text;
+        if (spec.startsWith(".")) {
+          let abs = path.resolve(path.dirname(f), spec);
+          if (!abs.endsWith(".ts")) {
+            if (existsSync(`${abs}.ts`)) abs = `${abs}.ts`;
+            else if (existsSync(path.join(abs, "index.ts"))) abs = path.join(abs, "index.ts");
+          }
+          const hit = pathToMod.get(abs);
+          if (hit !== undefined && hit.id !== m.id && n.importClause?.namedBindings !== undefined) {
+            if (ts.isNamedImports(n.importClause.namedBindings)) {
+              for (const el of n.importClause.namedBindings.elements) {
+                importedExtFns.add(el.name.text);
+              }
+            }
+          }
+        }
+      }
+      ts.forEachChild(n, collectDecl);
+    };
+    collectDecl(sf);
+  }
+  const intraEdges = new Set<string>();
+  const interEdges = new Set<string>();
+  for (const sf of parsedFiles) {
+    let curFn = "<module>";
+    const countCalls = (n: ts.Node): void => {
+      const prevFn = curFn;
+      if (ts.isFunctionDeclaration(n) && n.name !== undefined) curFn = n.name.text;
+      else if (
+        ts.isVariableDeclaration(n) &&
+        ts.isIdentifier(n.name) &&
+        n.initializer !== undefined &&
+        (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))
+      ) {
+        curFn = n.name.text;
+      } else if (ts.isMethodDeclaration(n) && ts.isIdentifier(n.name)) {
+        curFn = n.name.text;
+      }
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+        const name = n.expression.text;
+        const edge = `${curFn}->${name}`;
+        if (importedExtFns.has(name)) interEdges.add(edge);
+        else if (localFns.has(name)) intraEdges.add(edge);
+      }
+      ts.forEachChild(n, countCalls);
+      curFn = prevFn;
+    };
+    countCalls(sf);
+  }
+  const intra = intraEdges.size;
+  const inter = interEdges.size;
+  return intra + inter > 0 ? intra / (intra + inter) : null;
+}
+
 function extractRelativeImports(filePath: string, source: string): string[] {
   const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.ESNext, false, ts.ScriptKind.TS);
   const specs: string[] = [];
@@ -101,6 +213,28 @@ function extractRelativeImports(filePath: string, source: string): string[] {
       ts.isStringLiteral(n.moduleSpecifier)
     ) {
       resolveSpec(n.moduleSpecifier.text);
+    } else if (
+      ts.isImportEqualsDeclaration(n) &&
+      ts.isExternalModuleReference(n.moduleReference) &&
+      ts.isStringLiteral(n.moduleReference.expression)
+    ) {
+      resolveSpec(n.moduleReference.expression.text);
+    } else if (
+      ts.isImportTypeNode(n) &&
+      ts.isLiteralTypeNode(n.argument) &&
+      ts.isStringLiteral(n.argument.literal)
+    ) {
+      resolveSpec(n.argument.literal.text);
+    } else if (ts.isCallExpression(n) && n.arguments.length >= 1) {
+      const arg0 = n.arguments[0];
+      if (
+        arg0 !== undefined &&
+        ts.isStringLiteral(arg0) &&
+        (n.expression.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(n.expression) && n.expression.text === "require"))
+      ) {
+        resolveSpec(arg0.text);
+      }
     }
     ts.forEachChild(n, visit);
   };
@@ -253,6 +387,12 @@ export function runTopologyDriftCheck(rootDir: string): TopologyDriftReport {
     );
   }
 
+  const reqPath = path.join(rootDir, "20261223T053456Z-todo/spec/40-requirements.typ");
+  const maxScatter = parseSpecScatter(reqPath);
+  if (maxScatter > 2) {
+    errors.push(`scatter limit violated (${maxScatter} > 2)`);
+  }
+
   let minCohesion = 1;
   for (const m of specMods) {
     let intra = 0;
@@ -270,6 +410,13 @@ export function runTopologyDriftCheck(rootDir: string): TopologyDriftReport {
         errors.push(`cohesion limit violated (${cohesion.toFixed(2)} < 0.60) on ${m.id}`);
       }
     }
+    const astCoh = measureAstModuleCohesion(m, rootDir, pathToMod, adj);
+    if (astCoh !== null) {
+      if (astCoh < minCohesion) minCohesion = astCoh;
+      if (astCoh < 0.6) {
+        errors.push(`AST cohesion limit violated (${astCoh.toFixed(2)} < 0.60) on ${m.id}`);
+      }
+    }
   }
 
   const maxCe = Math.max(0, ...[...collapsed.values()].map((s) => s.size));
@@ -280,7 +427,7 @@ export function runTopologyDriftCheck(rootDir: string): TopologyDriftReport {
     maxFileLoc,
     maxCe,
     minCohesion: Number(minCohesion.toFixed(4)),
-    maxScatter: 2,
+    maxScatter,
     witnessSrcImports,
     crossIpcEdges,
     cycles,

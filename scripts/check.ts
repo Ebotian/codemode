@@ -106,6 +106,27 @@ function main(): number {
         "--strict",
       ],
     },
+    {
+      label: "Z3 formal proofs (6 SMT-LIB2 files, 15 unsat queries)",
+      argv: [
+        "bun",
+        "-e",
+        [
+          "const proofs = [",
+          '  ["scripts/verify/pi/fv/ts-erasure-invariants.smt2", "3"],',
+          '  ["scripts/verify/pi/fv/ts-wrapper-coords.smt2", "2"],',
+          '  ["scripts/verify/pi/fv/disjoint-patch-splice.smt2", "3"],',
+          '  ["scripts/verify/pi/fv/veto-lattice-non-escape.smt2", "2"],',
+          '  ["scripts/verify/pi/fv/topology-dag-bounds.smt2", "2"],',
+          '  ["scripts/verify/pi/fv/replay-partition-and-pipefail.smt2", "3"],',
+          "];",
+          "for (const [f, q] of proofs) {",
+          '  const r = Bun.spawnSync(["bun", "run", "scripts/verify/pi/fv-z3.ts", f, "--expect-unsat", q], { stdout: "inherit", stderr: "inherit" });',
+          "  if (r.exitCode !== 0) process.exit(r.exitCode);",
+          "}",
+        ].join("\n"),
+      ],
+    },
     { label: "unit & integration tests (bun test)", argv: ["bun", "test"] },
     {
       label: "declaration & fix verbatim parity (bun run scripts/verify/declarations/run.ts)",

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { resolveTmpBase } from "../../scripts/verify/pi/env.ts";
 import { buildHookCommandConfig } from "../../src/cli/hooks/common.ts";
 import {
   checkAdmissibleW203,
@@ -15,7 +16,7 @@ import { createSetToolAvailability } from "../../src/core/config/tool-probe.ts";
 import { DEFAULT_CONFIG } from "../../src/core/config.ts";
 import { parseShell } from "../../src/frontends/shell/parser.ts";
 
-const SCRATCH = "/home/ebt/.cache/agy-tmp";
+const SCRATCH = resolveTmpBase();
 const TOOLS = createSetToolAvailability(["rg", "sd", "fd", "ast-grep"]);
 const HOOK_CONFIG = buildHookCommandConfig(DEFAULT_CONFIG);
 
@@ -173,5 +174,83 @@ describe("REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral
         { startOffset: 3, endOffset: 5, replacement: "Y", code: "W203" },
       ]),
     ).toThrow();
+  });
+
+  test("Finding 03/04/05/14: symlink '..', tab dispatch, wrapper/info flags, static W203, shadowed tools, ANSI-C UTF-8", () => {
+    withSandbox((dir) => {
+      mkdirSync(path.join(dir, "sub/deep"), { recursive: true });
+      writeFileSync(path.join(dir, "sub/a.txt"), "foo\n", "utf8");
+      writeFileSync(path.join(dir, "a.txt"), "foo\n", "utf8");
+      symlinkSync(path.join(dir, "sub/deep"), path.join(dir, "jump"));
+
+      // Symlink + '..' rejected for both sed and grep
+      expect(checkAdmissibleW203("sed -i s/foo/bar/g jump/../a.txt", { cwd: dir }).admissible).toBe(
+        false,
+      );
+      expect(checkAdmissibleW203("grep -F foo jump/../a.txt", { cwd: dir }).admissible).toBe(false);
+
+      // Tab dispatch and grep -F -h
+      expect(
+        checkAdmissibleW203("grep\t-F foo a.txt", { cwd: dir, env: { LC_ALL: "C.UTF-8" } })
+          .admissible,
+      ).toBe(true);
+      const hRes = autofixShellCommand("grep -F -h foo a.txt", {
+        cwd: dir,
+        hookConfig: HOOK_CONFIG,
+        availableTools: TOOLS,
+        env: { LC_ALL: "C.UTF-8" },
+      });
+      expect(hRes.ok).toBe(true);
+      expect(hRes.rewritten).toBe(
+        "rg --no-config --encoding=none --color=never --no-heading -N -I -F -- foo a.txt",
+      );
+
+      // E106 scope & wrapper hardening
+      for (const cmd of [
+        "node - --help | tail -1",
+        "python3 - --help | tail -1",
+        "node --list | tail -1",
+        "rustc --print wrong | tail -1",
+      ]) {
+        expect(checkSinglePipelineE106Scope(cmd, {}).admissible, cmd).toBe(true);
+      }
+      expect(
+        checkSinglePipelineE106Scope("node missing.js | /bin/bash -c true | tail -1", {})
+          .admissible,
+      ).toBe(false);
+
+      // Outer tools.write + grep -r / find must be rejected immediately in Layer 1
+      for (const badCm of [
+        'await tools.write({ path: "a.txt", content: "x" });\nawait tools.bash({ command: "grep -r foo ." });',
+        'await tools.write({ path: "a.txt", content: "x" });\nawait tools.bash({ command: "find . -name a.txt" });',
+      ]) {
+        const cmRes = autofixCodemodeScript(badCm, {
+          cwd: dir,
+          hookConfig: HOOK_CONFIG,
+          availableTools: TOOLS,
+        });
+        expect(cmRes.ok, badCm).toBe(false);
+      }
+
+      // Shadowed local tools object / param / alias must NOT be rewritten
+      for (const shadowed of [
+        'const tools = { bash: (x: unknown) => x };\nawait tools.bash({ command: "g++ a.cpp | head -5" });',
+        'function f(tools: { bash: (x: unknown) => unknown }) { return tools.bash({ command: "g++ a.cpp | head -5" }); }',
+        'let t = tools;\nawait t.bash({ command: "g++ a.cpp | head -5" });',
+      ]) {
+        const shRes = autofixCodemodeScript(shadowed, {
+          cwd: dir,
+          hookConfig: HOOK_CONFIG,
+          availableTools: TOOLS,
+        });
+        expect(shRes.rewritten, shadowed).not.toContain("set -o pipefail;");
+      }
+
+      // ANSI-C byte-accurate UTF-8 decoding and invalid byte dynamic flag
+      const utf8 = parseShell("echo $'\\xc3\\xa9'", "u8");
+      if (utf8.root?.kind === "simple") expect(utf8.root.words[1]?.value).toBe("é");
+      const badUtf8 = parseShell("echo $'\\xff'", "badu8");
+      if (badUtf8.root?.kind === "simple") expect(badUtf8.root.words[1]?.dynamic).toBe(true);
+    });
   });
 });

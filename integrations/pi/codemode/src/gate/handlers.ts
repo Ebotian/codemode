@@ -9,13 +9,14 @@ import {
   formatRouteJsonl,
   type SessionToolRouter,
 } from "../router/router.ts";
-import type { CmPiClient, PiHookRewrite } from "./client.ts";
+import { type CmPiClient, type PiHookRewrite, reconstructRewriteFromFixes } from "./client.ts";
 import { checkOfflineNetGate, isOfflineNetGateEnabled } from "./net.ts";
 import type { PolicyController } from "./policy.ts";
 
 const MAX_TRACKED_CODEMODE_CALLS = 64;
 const BASH_KEYS = ["command", "cmd", "CommandLine"] as const;
 const CODEMODE_KEYS = ["code", "script"] as const;
+const PATH_KEYS = ["path", "filePath", "Path"] as const;
 
 export function extractCodesFromReason(reason: string): string {
   const codes: string[] = [];
@@ -99,6 +100,7 @@ export function applyInPlaceMutation(
   targetInput: Record<string, unknown>,
   activeKey: string,
   rewrite: PiHookRewrite | undefined,
+  toolName?: string,
 ):
   | { readonly ok: true; readonly committed: boolean }
   | { readonly ok: false; readonly reason: string } {
@@ -111,6 +113,20 @@ export function applyInPlaceMutation(
   }
   if (!Array.isArray(rewrite.fixes) || rewrite.fixes.length === 0) {
     return { ok: false, reason: "rewrite missing non-empty fixes list" };
+  }
+  const orig = targetInput[activeKey];
+  if (typeof orig !== "string") {
+    return { ok: false, reason: `active input '${activeKey}' is not a string` };
+  }
+  if (rewrite.value === orig) {
+    return { ok: false, reason: "rewrite value unchanged from original input" };
+  }
+  const inferredTool =
+    toolName ?? (activeKey === "code" || activeKey === "script" ? "codemode" : "bash");
+  const rebuilt = reconstructRewriteFromFixes(inferredTool, orig, rewrite.fixes);
+  if (!rebuilt.ok) return { ok: false, reason: rebuilt.reason };
+  if (rebuilt.value !== rewrite.value) {
+    return { ok: false, reason: "rewrite patches do not reconstruct rewrite.value" };
   }
   targetInput[activeKey] = rewrite.value;
   return { ok: true, committed: true };
@@ -143,11 +159,23 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
     ) {
       return undefined;
     }
-    if ((toolName === "write" || toolName === "edit") && !policyCtrl.hasRoConstraint()) {
-      return undefined;
-    }
-
     const inputObj = event.input as Record<string, unknown>;
+    if (toolName === "write" || toolName === "edit") {
+      const pathCheck = resolveSingleActiveKey(inputObj, PATH_KEYS);
+      if (!pathCheck.ok) {
+        return {
+          block: true,
+          reason: JSON.stringify({
+            blocked: true,
+            code: "HOOK_INTERNAL",
+            reason: pathCheck.reason,
+          }),
+        };
+      }
+      if (!policyCtrl.hasRoConstraint()) {
+        return undefined;
+      }
+    }
     const netGateOn = isOfflineNetGateEnabled(process.env.CM_NET_GATE, pi.getFlag("cm-net-gate"));
     const netLocalMirror = process.env.CM_OFFLINE_LOCAL_MIRROR === "1";
 
@@ -213,7 +241,7 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
     const stagedInput: Record<string, unknown> = { ...inputObj };
     const stagedMut =
       toolName === "bash" || toolName === "codemode"
-        ? applyInPlaceMutation(stagedInput, activeKey, decision.rewrite)
+        ? applyInPlaceMutation(stagedInput, activeKey, decision.rewrite, toolName)
         : ({ ok: true, committed: false } as const);
     if (!stagedMut.ok) {
       return {
@@ -243,6 +271,16 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
 
     // All validations succeeded: commit input & exemption state transactionally
     if (stagedMut.committed) {
+      if (inputObj[activeKey] !== activeVal) {
+        return {
+          block: true,
+          reason: JSON.stringify({
+            blocked: true,
+            code: "HOOK_INTERNAL",
+            reason: "input mutated concurrently before commit",
+          }),
+        };
+      }
       inputObj[activeKey] = finalVal;
     }
     if (

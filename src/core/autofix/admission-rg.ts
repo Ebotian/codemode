@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { parseShell } from "../../frontends/shell/parser.ts";
 import {
@@ -12,8 +12,8 @@ import {
 } from "./admission-lex.ts";
 
 export const MAX_GREP_SCAN_BYTES = 16 * 1024 * 1024;
+const SCAN_CHUNK_SIZE = 65536;
 const PLAIN_NON_F_PAT_RE = /^[A-Za-z0-9_ /:=-]+$/;
-const FATAL_UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 export interface W203AdmitOptions {
   readonly cwd: string;
@@ -254,46 +254,130 @@ function parseGrepArgs(tokens: readonly string[]): ParsedGrepFlags {
   };
 }
 
+function joinRawOsPath(cwd: string, rel: string): string {
+  if (path.isAbsolute(rel)) return rel;
+  const trimmed = cwd.replace(/\/+$/, "");
+  return `${trimmed.length > 0 ? trimmed : "/"}/${rel}`;
+}
+
 function scanRegularFileForRg(
-  absPath: string,
+  cwd: string,
+  rel: string,
   textMode: boolean,
   ignoreCase: boolean,
 ): string | null {
-  let st: ReturnType<typeof statSync>;
+  const osPath = joinRawOsPath(cwd, rel);
+  let realCwd: string;
+  let realTarget: string;
   try {
-    st = statSync(absPath);
+    realCwd = realpathSync.native(cwd);
+    realTarget = realpathSync.native(osPath);
   } catch (err) {
     void err;
-    return "target file stat failed";
+    return "target file realpath failed";
   }
-  if (!st.isFile()) return "target is not a regular file";
-  if (st.size > MAX_GREP_SCAN_BYTES) return "target exceeds 16 MiB scan limit";
-  const fd = openSync(absPath, "r");
+  const expectedTarget = path.resolve(realCwd, rel);
+  if (realTarget !== expectedTarget) {
+    return "target path resolves differently via OS symlink/parent traversal";
+  }
+  let fd: number;
   try {
-    const buf = new Uint8Array(st.size);
-    let offset = 0;
-    while (offset < st.size) {
-      const got = readSync(fd, buf, offset, st.size - offset, offset);
-      if (got <= 0) break;
-      offset += got;
-    }
-    const slice = offset === st.size ? buf : buf.subarray(0, offset);
-    if (!textMode) {
-      if (slice.includes(0)) return "target contains NUL byte without -a";
+    fd = openSync(osPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (err) {
+    void err;
+    return "target file open failed or is symlink";
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return "target is not a regular file";
+    if (st.size > MAX_GREP_SCAN_BYTES) return "target exceeds 16 MiB scan limit";
+    const chunk = new Uint8Array(Math.min(Math.max(st.size, 1), SCAN_CHUNK_SIZE));
+    const chunkBuf = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    const decoder = textMode ? null : new TextDecoder("utf-8", { fatal: true });
+    let totalRead = 0;
+    while (true) {
+      let got: number;
       try {
-        FATAL_UTF8.decode(slice);
+        got = readSync(fd, chunk, 0, chunk.length, null);
+      } catch (err) {
+        void err;
+        return "target file read failed";
+      }
+      if (got === 0) break;
+      totalRead += got;
+      if (totalRead > MAX_GREP_SCAN_BYTES) return "target exceeds 16 MiB scan limit";
+      if (!textMode) {
+        if (chunkBuf.subarray(0, got).indexOf(0) !== -1) {
+          return "target contains NUL byte without -a";
+        }
+        try {
+          decoder?.decode(chunk.subarray(0, got), { stream: true });
+        } catch (err) {
+          void err;
+          return "target is not valid UTF-8 without -a";
+        }
+      }
+      if (ignoreCase && !isAscii7BitBytes(chunk.subarray(0, got))) {
+        return "target contains non-ASCII byte under -i";
+      }
+    }
+    if (totalRead !== st.size) {
+      return "target file size changed or short read during scan";
+    }
+    if (!textMode) {
+      try {
+        decoder?.decode();
       } catch (err) {
         void err;
         return "target is not valid UTF-8 without -a";
       }
     }
-    if (ignoreCase && !isAscii7BitBytes(slice)) {
-      return "target contains non-ASCII byte under -i";
-    }
     return null;
   } finally {
     closeSync(fd);
   }
+}
+
+export function checkStaticAdmissibleRg(
+  raw: string,
+  env: NodeJS.ProcessEnv = process.env,
+): {
+  readonly ok: boolean;
+  readonly flags?: ParsedGrepFlags;
+  readonly startOffset?: number;
+  readonly endOffset?: number;
+  readonly trailingComment?: string;
+  readonly reason?: string;
+} {
+  if ((env.GREP_OPTIONS ?? "").length > 0) return { ok: false, reason: "GREP_OPTIONS set" };
+  const parsed = parseShell(raw, "w203-grep");
+  const globalErr = checkGlobalPreconditions(raw, parsed.issues.length, parsed.root);
+  if (globalErr !== null) return { ok: false, reason: globalErr };
+
+  const scan = scanClosedSingleLineSimpleCommand(raw);
+  if (!scan.ok) return { ok: false, reason: scan.reason ?? "closed scan failed" };
+  const w0 = scan.tokens[0];
+  if (w0 === undefined || w0.form !== "A" || w0.raw !== "grep") {
+    return { ok: false, reason: "command head is not bare 'grep'" };
+  }
+
+  const flags = parseGrepArgs(scan.tokens.map((t) => t.value));
+  if (!flags.ok) return { ok: false, reason: flags.reason ?? "grep flags inadmissible" };
+  if (flags.ignoreCase) {
+    if (!isAscii7BitString(flags.pattern)) {
+      return { ok: false, reason: "non-ASCII pattern under -i" };
+    }
+    if (!isSafePosixIgnoreCaseLocale(env)) {
+      return { ok: false, reason: "unsafe or Turkic locale under -i" };
+    }
+  }
+  return {
+    ok: true,
+    flags,
+    startOffset: scan.startOffset,
+    endOffset: scan.endOffset,
+    trailingComment: scan.trailingComment,
+  };
 }
 
 export function runSynthesizeAdmissibleRg(
@@ -302,31 +386,18 @@ export function runSynthesizeAdmissibleRg(
 ): W203AdmissionResult {
   const env = opts.env ?? process.env;
   if (opts.cwdUncertain) return { admissible: false, reason: "cwd uncertain" };
-  if ((env.GREP_OPTIONS ?? "").length > 0) return { admissible: false, reason: "GREP_OPTIONS set" };
-  const parsed = parseShell(raw, "w203-grep");
-  const globalErr = checkGlobalPreconditions(raw, parsed.issues.length, parsed.root);
-  if (globalErr !== null) return { admissible: false, reason: globalErr };
-
-  const scan = scanClosedSingleLineSimpleCommand(raw);
-  if (!scan.ok) return { admissible: false, reason: scan.reason ?? "closed scan failed" };
-  const w0 = scan.tokens[0];
-  if (w0 === undefined || w0.form !== "A" || w0.raw !== "grep") {
-    return { admissible: false, reason: "command head is not bare 'grep'" };
+  const statRes = checkStaticAdmissibleRg(raw, env);
+  if (
+    !statRes.ok ||
+    statRes.flags === undefined ||
+    statRes.startOffset === undefined ||
+    statRes.endOffset === undefined
+  ) {
+    return { admissible: false, reason: statRes.reason ?? "grep statically inadmissible" };
   }
-
-  const flags = parseGrepArgs(scan.tokens.map((t) => t.value));
-  if (!flags.ok) return { admissible: false, reason: flags.reason ?? "grep flags inadmissible" };
-  if (flags.ignoreCase) {
-    if (!isAscii7BitString(flags.pattern)) {
-      return { admissible: false, reason: "non-ASCII pattern under -i" };
-    }
-    if (!isSafePosixIgnoreCaseLocale(env)) {
-      return { admissible: false, reason: "unsafe or Turkic locale under -i" };
-    }
-  }
+  const { flags } = statRes;
   for (const rel of flags.files) {
-    const abs = path.resolve(opts.cwd, rel);
-    const err = scanRegularFileForRg(abs, flags.textMode, flags.ignoreCase);
+    const err = scanRegularFileForRg(opts.cwd, rel, flags.textMode, flags.ignoreCase);
     if (err !== null) return { admissible: false, reason: err };
   }
 
@@ -351,10 +422,10 @@ export function runSynthesizeAdmissibleRg(
   return {
     admissible: true,
     family: "grep",
-    startOffset: scan.startOffset,
-    endOffset: scan.endOffset,
+    startOffset: statRes.startOffset,
+    endOffset: statRes.endOffset,
     replacement,
     expectedArgv: argv,
-    trailingComment: scan.trailingComment,
+    trailingComment: statRes.trailingComment ?? "",
   };
 }

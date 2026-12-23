@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { resolveTmpBase } from "../../scripts/verify/pi/env.ts";
 import {
   countSmtCheckSatQueries,
   parseZ3CheckSatOutputs,
   verifyZ3UnsatProof,
 } from "../../scripts/verify/pi/fv-z3.ts";
 
-const SCRATCH_ROOT = "/home/ebt/.cache/agy-tmp";
+const SCRATCH_ROOT = resolveTmpBase();
 const CLI_PATH = path.resolve(import.meta.dir, "../../scripts/verify/pi/fv-z3.ts");
 
 function withTempSmt(fn: (dir: string, writeSmt: (name: string, body: string) => string) => void) {

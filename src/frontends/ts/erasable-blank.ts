@@ -250,7 +250,7 @@ export function applyBlankingWithAsiGuard(
       s.kind === "member" ||
       (s.kind === "trailing-assertion" &&
         s.ownerStatement !== undefined &&
-        ts.isExpressionStatement(s.ownerStatement.parent))
+        s.ownerList !== undefined)
     ) {
       needsGuardScan = true;
     }
@@ -276,8 +276,14 @@ export function applyBlankingWithAsiGuard(
     }
   }
   for (const s of spans) {
-    if (s.kind !== "trailing-assertion" || s.ownerStatement === undefined) continue;
-    if (!ts.isExpressionStatement(s.ownerStatement.parent)) continue;
+    if (
+      s.kind !== "trailing-assertion" ||
+      s.ownerStatement === undefined ||
+      s.ownerList === undefined
+    ) {
+      continue;
+    }
+    if (isPrevBlockStatementClose(s.ownerStatement)) continue;
     const starter = findContinuationStarter(blanked, s.end);
     if (starter !== null && !blanked.slice(s.end).trimStart().startsWith(";")) {
       const idx = lastNonTermIndex(sourceW, s.start, s.end);

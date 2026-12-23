@@ -116,6 +116,25 @@ export function eraseCodemodeTypes(rawCode: string, fileName = "codemode.ts"): E
     };
   }
   if (collected.spans.length === 0) {
+    const bij = verifyRuntimeAstBijection(tsSf, wrapped.wrapped, new Set());
+    if (!bij.ok) {
+      return {
+        ok: false,
+        code: rawCode,
+        changed: false,
+        rewrittenSpans: 0,
+        diagnostics: [
+          makeErasableDiagnostic(
+            "E403",
+            wrapped.mapWPosToRawSpan(fileName, WRAPPER_PREFIX_LEN, WRAPPER_PREFIX_LEN + 1),
+            `un-erased TypeScript syntax or JS parse failure: ${bij.reason ?? "mismatch"}`,
+            rawCode.slice(0, 80),
+            "remove unsupported TypeScript syntax or write plain JavaScript",
+          ),
+        ],
+        guardOffsets: [],
+      };
+    }
     return {
       ok: true,
       code: rawCode,

@@ -1,15 +1,26 @@
-import { accessSync, constants, lstatSync, realpathSync } from "node:fs";
+import {
+  accessSync,
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  realpathSync,
+} from "node:fs";
 import path from "node:path";
 import type { ShellNode } from "../../frontends/shell/ast.ts";
 import { parseShell } from "../../frontends/shell/parser.ts";
 import {
   checkGlobalPreconditions,
   DISALLOWED_E106_HEADS,
+  DISALLOWED_E106_WRAPPERS,
   isVirtualPath,
+  PASS_THROUGH_E106_WRAPPERS,
   quoteLiteralShellArg,
   scanClosedSingleLineSimpleCommand,
 } from "./admission-lex.ts";
 import {
+  checkStaticAdmissibleRg,
   runSynthesizeAdmissibleRg,
   type W203AdmissionResult,
   type W203AdmitOptions,
@@ -44,66 +55,133 @@ function parseSedSubstitution(expr: string): { readonly from: string; readonly t
   return { from, to };
 }
 
-function checkLiveWritableRegularFile(absPath: string): string | null {
+function joinRawOsPath(cwd: string, rel: string): string {
+  if (path.isAbsolute(rel)) return rel;
+  const trimmed = cwd.replace(/\/+$/, "");
+  return `${trimmed.length > 0 ? trimmed : "/"}/${rel}`;
+}
+
+function checkLiveWritableRegularFile(cwd: string, rel: string): string | null {
+  const segs = rel.split("/");
+  if (segs.includes("..")) {
+    return "target path contains parent traversal '..'";
+  }
+  const osPath = joinRawOsPath(cwd, rel);
+  // Ensure no intermediate component inside rel is a symlink
+  let cur = path.isAbsolute(rel) ? "/" : cwd;
+  for (const seg of segs) {
+    if (seg.length === 0 || seg === ".") continue;
+    cur = path.join(cur, seg);
+    try {
+      if (lstatSync(cur).isSymbolicLink()) return "target or parent component is symlink";
+    } catch (err) {
+      void err;
+      return "target file or parent missing";
+    }
+  }
+  let fd: number;
   try {
-    const lst = lstatSync(absPath);
-    if (lst.isSymbolicLink() || !lst.isFile()) return "target is symlink or non-regular file";
-    if (lst.nlink !== 1) return "target has hardlinks (nlink != 1)";
-    const real = realpathSync(absPath);
-    if (real !== absPath) return "target realpath differs from lexical path";
-    accessSync(absPath, constants.R_OK | constants.W_OK);
-    accessSync(path.dirname(absPath), constants.W_OK);
+    fd = openSync(osPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (err) {
+    void err;
+    return "target file open failed or is symlink";
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return "target is non-regular file";
+    if (st.nlink !== 1) return "target has hardlinks (nlink != 1)";
+    const realCwd = realpathSync.native(cwd);
+    const real = realpathSync.native(osPath);
+    if (real !== path.resolve(realCwd, rel)) {
+      return "target realpath differs from lexical path";
+    }
+    accessSync(osPath, constants.R_OK | constants.W_OK);
+    accessSync(path.dirname(real), constants.W_OK);
     return null;
   } catch (err) {
     void err;
     return "target file missing or not writable";
+  } finally {
+    closeSync(fd);
   }
 }
 
-export function isAdmissibleSedInPlace(raw: string, opts: W203AdmitOptions): W203AdmissionResult {
-  if (opts.cwdUncertain) return { admissible: false, reason: "cwd uncertain" };
+function checkStaticAdmissibleSed(raw: string): {
+  readonly ok: boolean;
+  readonly sub?: { readonly from: string; readonly to: string };
+  readonly files?: readonly string[];
+  readonly startOffset?: number;
+  readonly endOffset?: number;
+  readonly trailingComment?: string;
+  readonly reason?: string;
+} {
   const parsed = parseShell(raw, "w203-sed");
   const globalErr = checkGlobalPreconditions(raw, parsed.issues.length, parsed.root);
-  if (globalErr !== null) return { admissible: false, reason: globalErr };
+  if (globalErr !== null) return { ok: false, reason: globalErr };
 
   const scan = scanClosedSingleLineSimpleCommand(raw);
-  if (!scan.ok) return { admissible: false, reason: scan.reason ?? "closed scan failed" };
+  if (!scan.ok) return { ok: false, reason: scan.reason ?? "closed scan failed" };
   const w0 = scan.tokens[0];
   if (w0 === undefined || w0.form !== "A" || w0.raw !== "sed") {
-    return { admissible: false, reason: "command head is not bare 'sed'" };
+    return { ok: false, reason: "command head is not bare 'sed'" };
   }
 
   const values = scan.tokens.map((t) => t.value);
   const flag = values[1];
   if (flag !== "-i" && flag !== "--in-place") {
-    return { admissible: false, reason: "only exact -i / --in-place supported" };
+    return { ok: false, reason: "only exact -i / --in-place supported" };
   }
   let idx = 2;
   if (values[idx] === "--") idx++;
   const expr = values[idx];
-  if (expr === undefined) return { admissible: false, reason: "missing sed expression" };
+  if (expr === undefined) return { ok: false, reason: "missing sed expression" };
   const sub = parseSedSubstitution(expr);
-  if (sub === null)
-    return { admissible: false, reason: "sed expression outside literal s<d>from<d>to<d>g" };
+  if (sub === null) {
+    return { ok: false, reason: "sed expression outside literal s<d>from<d>to<d>g" };
+  }
   const files = values.slice(idx + 1);
-  if (files.length < 1) return { admissible: false, reason: "missing sed target files" };
+  if (files.length < 1) return { ok: false, reason: "missing sed target files" };
   for (const rel of files) {
     if (rel.startsWith("-") || isVirtualPath(rel)) {
-      return { admissible: false, reason: `unsupported sed target: ${rel}` };
+      return { ok: false, reason: `unsupported sed target: ${rel}` };
     }
-    const err = checkLiveWritableRegularFile(path.resolve(opts.cwd, rel));
+  }
+  return {
+    ok: true,
+    sub,
+    files,
+    startOffset: scan.startOffset,
+    endOffset: scan.endOffset,
+    trailingComment: scan.trailingComment,
+  };
+}
+
+export function isAdmissibleSedInPlace(raw: string, opts: W203AdmitOptions): W203AdmissionResult {
+  if (opts.cwdUncertain) return { admissible: false, reason: "cwd uncertain" };
+  const stat = checkStaticAdmissibleSed(raw);
+  if (
+    !stat.ok ||
+    stat.sub === undefined ||
+    stat.files === undefined ||
+    stat.startOffset === undefined ||
+    stat.endOffset === undefined
+  ) {
+    return { admissible: false, reason: stat.reason ?? "sed statically inadmissible" };
+  }
+  for (const rel of stat.files) {
+    const err = checkLiveWritableRegularFile(opts.cwd, rel);
     if (err !== null) return { admissible: false, reason: err };
   }
 
-  const argv = ["sd", "-F", "--", sub.from, sub.to, ...files];
+  const argv = ["sd", "-F", "--", stat.sub.from, stat.sub.to, ...stat.files];
   return {
     admissible: true,
     family: "sed",
-    startOffset: scan.startOffset,
-    endOffset: scan.endOffset,
+    startOffset: stat.startOffset,
+    endOffset: stat.endOffset,
     replacement: argv.map(quoteLiteralShellArg).join(" "),
     expectedArgv: argv,
-    trailingComment: scan.trailingComment,
+    trailingComment: stat.trailingComment ?? "",
   };
 }
 
@@ -111,12 +189,26 @@ export function synthesizeAdmissibleRg(raw: string, opts: W203AdmitOptions): W20
   return runSynthesizeAdmissibleRg(raw, opts);
 }
 
+export function isStaticallyDeferrableW203(
+  raw: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const trimmed = raw.trimStart();
+  if (/^sed(?:[ \t]|$)/.test(trimmed)) {
+    return checkStaticAdmissibleSed(raw).ok;
+  }
+  if (/^grep(?:[ \t]|$)/.test(trimmed)) {
+    return checkStaticAdmissibleRg(raw, env).ok;
+  }
+  return false;
+}
+
 export function checkAdmissibleW203(raw: string, opts: W203AdmitOptions): W203AdmissionResult {
   const trimmed = raw.trimStart();
-  if (trimmed.startsWith("sed ") || trimmed === "sed") {
+  if (/^sed(?:[ \t]|$)/.test(trimmed)) {
     return isAdmissibleSedInPlace(raw, opts);
   }
-  if (trimmed.startsWith("grep ") || trimmed === "grep") {
+  if (/^grep(?:[ \t]|$)/.test(trimmed)) {
     return synthesizeAdmissibleRg(raw, opts);
   }
   return { admissible: false, reason: "command family not auto-rewritable" };
@@ -131,6 +223,52 @@ function unwrapSingleForegroundRoot(root: ShellNode | null): ShellNode | null {
     cur = only.node;
   }
   return cur;
+}
+
+function hasDisallowedStageHead(
+  words: readonly { readonly value: string; readonly canBeAssignment: boolean }[],
+): string | null {
+  let i = 0;
+  while (i < words.length && words[i]?.canBeAssignment === true) i++;
+  const headRaw = words[i]?.value ?? "";
+  if (headRaw.length === 0) return null;
+  const headBase = path.posix.basename(headRaw);
+  if (DISALLOWED_E106_HEADS.has(headRaw) || DISALLOWED_E106_HEADS.has(headBase)) {
+    return headRaw;
+  }
+  if (DISALLOWED_E106_WRAPPERS.has(headBase)) {
+    return headRaw;
+  }
+  if (PASS_THROUGH_E106_WRAPPERS.has(headBase)) {
+    // Inspect wrapped command token after flags/duration/assignments
+    let j = i + 1;
+    while (j < words.length) {
+      const w = words[j]?.value ?? "";
+      if (w === "--") {
+        j++;
+        break;
+      }
+      if (w.startsWith("-") || (headBase === "timeout" && /^\d+[smhd]?$/.test(w))) {
+        j++;
+        continue;
+      }
+      if (words[j]?.canBeAssignment === true) {
+        j++;
+        continue;
+      }
+      break;
+    }
+    const innerRaw = words[j]?.value ?? "";
+    const innerBase = path.posix.basename(innerRaw);
+    if (
+      DISALLOWED_E106_HEADS.has(innerRaw) ||
+      DISALLOWED_E106_HEADS.has(innerBase) ||
+      DISALLOWED_E106_WRAPPERS.has(innerBase)
+    ) {
+      return `${headRaw} ${innerRaw}`;
+    }
+  }
+  return null;
 }
 
 export function checkSinglePipelineE106Scope(
@@ -155,9 +293,12 @@ export function checkSinglePipelineE106Scope(
     if (stage.kind !== "simple") {
       return { admissible: false, reason: "pipeline stage is not a simple command" };
     }
-    const head = stage.words[0]?.value ?? "";
-    if (DISALLOWED_E106_HEADS.has(head)) {
-      return { admissible: false, reason: `pipeline stage uses option/reflection head '${head}'` };
+    const badHead = hasDisallowedStageHead(stage.words);
+    if (badHead !== null) {
+      return {
+        admissible: false,
+        reason: `pipeline stage uses option/reflection head '${badHead}'`,
+      };
     }
   }
   return { admissible: true, replacement: `set -o pipefail; ${raw}` };

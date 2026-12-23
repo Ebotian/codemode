@@ -14,10 +14,11 @@ import {
 } from "../../../integrations/pi/codemode/src/gate/handlers.ts";
 import { PolicyController } from "../../../integrations/pi/codemode/src/gate/policy.ts";
 import { SessionToolRouter } from "../../../integrations/pi/codemode/src/router/router.ts";
+import { resolveTmpBase } from "../../../scripts/verify/pi/env.ts";
 import { evaluatePiHookInput } from "../../../src/cli/hooks/pi/evaluate.ts";
 
 const DIST_CM = path.resolve(import.meta.dir, "../../../dist/cm");
-const SCRATCH = "/home/ebt/.cache/agy-tmp";
+const SCRATCH = resolveTmpBase();
 
 function makeFakePi(flags: Record<string, string | boolean>): ExtensionAPI {
   return {
@@ -139,32 +140,113 @@ describe("REQ-HOOK-001: policy.autofix defaults, transactional writeback, net/PT
       } as unknown as Parameters<typeof onToolResult>[0]);
       expect(exemptions.resolveParent("cm-1/0", "cm-1")).toBeUndefined();
 
-      // Warm persistent RPC quantiles (small <=64 KiB file tier)
-      writeFileSync(path.join(dir, "small.txt"), "hello world\n", "utf8");
-      const baseReq = {
+      // Warm persistent RPC quantiles (small <=64 KiB file tier & 16 MiB bounded scan tier)
+      const smallPath = path.join(dir, "small.txt");
+      writeFileSync(smallPath, "abc hello\n".repeat(6000), "utf8");
+      const smallReq = {
         cwd: dir,
         toolName: "bash",
-        input: { command: "grep -F hello small.txt" },
+        input: { command: "grep -F -i abc small.txt" },
         policy: { autofix: "on" as const, availableTools: ["rg", "sd"] },
       };
-      for (let i = 0; i < 15; i++) {
-        await client.evaluate(baseReq);
-      }
-      const times: number[] = [];
-      for (let i = 0; i < 80; i++) {
+      for (let i = 0; i < 25; i++) await client.evaluate(smallReq);
+      const smallTimes: number[] = [];
+      for (let i = 0; i < 120; i++) {
         const t0 = performance.now();
-        const d = await client.evaluate(baseReq);
-        times.push(performance.now() - t0);
+        const d = await client.evaluate(smallReq);
+        smallTimes.push(performance.now() - t0);
         expect(d.decision).toBe("allow");
       }
-      times.sort((a, b) => a - b);
-      const p50 = times[Math.floor(times.length * 0.5)] ?? 0;
-      const p99 = times[Math.floor(times.length * 0.99)] ?? 0;
-      // Verify live RPC stays well within generous CI bounds while logging exact latency
-      expect(p50).toBeLessThanOrEqual(5.0);
-      expect(p99).toBeLessThanOrEqual(25.0);
+      smallTimes.sort((a, b) => a - b);
+      const smallP50 = smallTimes[Math.floor(smallTimes.length * 0.5)] ?? 0;
+      const smallP99 = smallTimes[Math.floor(smallTimes.length * 0.99)] ?? 0;
+      expect(smallP50).toBeLessThanOrEqual(0.25);
+      expect(smallP99).toBeLessThanOrEqual(2.5);
+
+      const largePath = path.join(dir, "large.txt");
+      writeFileSync(largePath, `${"x".repeat(1023)}\n`.repeat(16384), "utf8");
+      const largeReq = {
+        cwd: dir,
+        toolName: "bash",
+        input: { command: "grep -F -i abc large.txt" },
+        policy: { autofix: "on" as const, availableTools: ["rg", "sd"] },
+      };
+      for (let i = 0; i < 3; i++) await client.evaluate(largeReq);
+      const largeTimes: number[] = [];
+      for (let i = 0; i < 15; i++) {
+        const t0 = performance.now();
+        const d = await client.evaluate(largeReq);
+        largeTimes.push(performance.now() - t0);
+        expect(d.decision).toBe("allow");
+      }
+      largeTimes.sort((a, b) => a - b);
+      const largeP99 = largeTimes[Math.floor(largeTimes.length * 0.99)] ?? 0;
+      expect(largeP99).toBeLessThanOrEqual(8.0);
     } finally {
       client.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("preserves CLI/ENV autofix=off across restoreFromBranch and rejects invalid write/edit paths without @RO", async () => {
+    const dir = mkdtempSync(path.join(SCRATCH, "hook-af-prec-"));
+    const prevEnv = process.env.CM_AUTOFIX;
+    try {
+      const historyBranch = [
+        {
+          type: "custom",
+          customType: "codemode-policy",
+          data: { autofix: "on", readonlyGlobs: [], tddmathcheck: "off" },
+        },
+      ];
+      const cliCtrl = new PolicyController(makeFakePi({ "cm-autofix": "off" }));
+      cliCtrl.restoreFromBranch({
+        cwd: dir,
+        hasUI: false,
+        ui: { notify: () => undefined },
+        sessionManager: { getBranch: () => historyBranch },
+      } as unknown as ExtensionContext);
+      expect(cliCtrl.toHookPolicy().autofix).toBe("off");
+
+      process.env.CM_AUTOFIX = "off";
+      const envCtrl = new PolicyController(makeFakePi({}));
+      envCtrl.restoreFromBranch({
+        cwd: dir,
+        hasUI: false,
+        ui: { notify: () => undefined },
+        sessionManager: { getBranch: () => historyBranch },
+      } as unknown as ExtensionContext);
+      expect(envCtrl.toHookPolicy().autofix).toBe("off");
+
+      const client = new CmPiClient(DIST_CM);
+      try {
+        const handler = createGateToolCallHandler({
+          pi: makeFakePi({}),
+          client,
+          policyCtrl: new PolicyController(makeFakePi({})),
+          router: new SessionToolRouter(),
+          exemptions: new CodemodeExemptionTracker(),
+        });
+        const badWrite = await handler(
+          { toolName: "write", toolCallId: "w-bad", input: {} } as unknown as ToolCallEvent,
+          makeFakeCtx(dir),
+        );
+        expect(badWrite?.block).toBe(true);
+        const badEdit = await handler(
+          {
+            toolName: "edit",
+            toolCallId: "e-bad",
+            input: { path: "   " },
+          } as unknown as ToolCallEvent,
+          makeFakeCtx(dir),
+        );
+        expect(badEdit?.block).toBe(true);
+      } finally {
+        client.close();
+      }
+    } finally {
+      if (prevEnv === undefined) delete process.env.CM_AUTOFIX;
+      else process.env.CM_AUTOFIX = prevEnv;
       rmSync(dir, { recursive: true, force: true });
     }
   });

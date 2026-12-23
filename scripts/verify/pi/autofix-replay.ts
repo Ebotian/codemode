@@ -1,16 +1,35 @@
 // L7 mod.verify_replay — exact collapsed V_spec deps:
 //   mod.verify_witness, mod.hook_pi_eval, mod.verify_oracles (Ce = 3)
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { evaluateParsedPiPayload, type PiHookPolicy } from "../../../src/cli/hooks/pi/evaluate.ts";
-import { type OracleSuiteResult, runAllOraclesAndDiffs } from "./autofix-oracles.ts";
 import {
+  evaluateParsedPiPayload,
+  evaluatePiCallDiagnostics,
+  type PiHookPolicy,
+} from "../../../src/cli/hooks/pi/evaluate.ts";
+import {
+  type OracleSuiteResult,
+  runAllOraclesAndDiffs,
+  verifyQuickJsCompileOnly,
+  verifyShellSyntaxOracles,
+} from "./autofix-oracles.ts";
+import {
+  type BucketKey,
+  classifyErrorCodesImpl,
+  emptyToolCounts,
+  extractCodesFromReason,
   type FrozenManifest,
+  formatReplayReportImpl,
   type ManifestAdmittedCall,
   type ManifestSession,
+  makePortablePartitionState,
   runSevenFaultInjectionTests,
+  sha256Buf,
+  sha256Text,
+  sumTargetPool,
+  verifyManifestFiles,
+  verifyPartitionSnapshotImpl,
 } from "./replay-faults.ts";
 import { verifyAuthorizedRewritePreservation } from "./rewrite-witness.ts";
 
@@ -21,16 +40,6 @@ const MANIFEST_DIR = path.join(REPO_ROOT, "20261223T053456Z-todo/scratch");
 const MANIFEST_PATH = path.join(MANIFEST_DIR, "frozen-baseline-manifest.json");
 const SESSIONS_ROOT = path.join(os.homedir(), ".pi/agent/sessions");
 const GATED_NAMES = new Set(["bash", "codemode", "write", "edit"]);
-
-const TRACKED_MANIFESTS = [
-  "frozen-baseline-manifest.json",
-  "frozen-baseline-manifest-v2-r9.json",
-  "frozen-baseline-manifest-v2-r8.json",
-  "frozen-baseline-manifest-v2-r7.json",
-  "frozen-baseline-manifest-v2-r6.json",
-] as const;
-
-const EXPECTED_V2R10_SHA256 = "f54527fa6d6939ae3a77f2bef0f14046252088db5f43ed27cd5ccda24ba63a4c";
 
 export interface ExtractedCall {
   readonly callUid: string;
@@ -44,6 +53,9 @@ export interface PartitionResult {
   readonly totalGatedCalls: number;
   readonly validBashCmCalls: number;
   readonly skippedInvalidLines: number;
+  readonly frozenHeadTargetPool: number;
+  readonly activeTargetPool: number;
+  readonly activePartitionDigest: string;
   readonly admittedPayloads: readonly ExtractedCall[];
   readonly layer1Ms: number;
 }
@@ -57,26 +69,17 @@ export interface CounterfactualResult {
   readonly errors: readonly string[];
 }
 
-function sha256Buf(buf: Uint8Array): string {
-  return createHash("sha256").update(buf).digest("hex");
+export function classifyErrorCodes(codes: readonly string[]): BucketKey {
+  return classifyErrorCodesImpl(codes);
 }
 
-function sha256Text(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
-
-function extractCodesFromReason(reason: string): string[] {
-  const codes: string[] = [];
-  for (const line of reason.split("\n")) {
-    if (line.trim().length === 0) continue;
-    try {
-      const obj = JSON.parse(line) as { code?: unknown };
-      if (typeof obj.code === "string" && !codes.includes(obj.code)) codes.push(obj.code);
-    } catch (err) {
-      void err;
-    }
-  }
-  return codes;
+export function verifyPartitionSnapshot(
+  expectedDigest: string,
+  actualDigest: string,
+  expectedCounts: Readonly<Record<string, Readonly<Record<string, number>>>>,
+  actualCounts: Readonly<Record<string, Readonly<Record<string, number>>>>,
+): readonly string[] {
+  return verifyPartitionSnapshotImpl(expectedDigest, actualDigest, expectedCounts, actualCounts);
 }
 
 export function loadAndVerifyFrozenManifest(): {
@@ -84,30 +87,7 @@ export function loadAndVerifyFrozenManifest(): {
   readonly manifest?: FrozenManifest;
   readonly errors: readonly string[];
 } {
-  const errors: string[] = [];
-  for (const name of TRACKED_MANIFESTS) {
-    const abs = path.join(MANIFEST_DIR, name);
-    const rel = path.relative(REPO_ROOT, abs);
-    const ls = Bun.spawnSync(["git", "ls-files", "--error-unmatch", rel], {
-      cwd: REPO_ROOT,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    if (ls.exitCode !== 0) errors.push(`manifest not tracked in Git index: ${rel}`);
-  }
-  if (!existsSync(MANIFEST_PATH)) {
-    return { ok: false, errors: [...errors, `missing manifest: ${MANIFEST_PATH}`] };
-  }
-  const rawBytes = readFileSync(MANIFEST_PATH);
-  const digest = sha256Buf(rawBytes);
-  if (digest !== EXPECTED_V2R10_SHA256) {
-    errors.push(`v2-r10 manifest sha256 mismatch: got ${digest}`);
-  }
-  const manifest = JSON.parse(rawBytes.toString("utf8")) as FrozenManifest;
-  if (manifest.admissionRuleRev !== "v2-r10") {
-    errors.push(`expected admissionRuleRev v2-r10, got ${manifest.admissionRuleRev}`);
-  }
-  return { ok: errors.length === 0, manifest, errors };
+  return verifyManifestFiles(REPO_ROOT, MANIFEST_DIR, MANIFEST_PATH);
 }
 
 export function partitionBaselineCorpus(manifest: FrozenManifest): {
@@ -117,17 +97,22 @@ export function partitionBaselineCorpus(manifest: FrozenManifest): {
 } {
   const t0 = performance.now();
   const errors: string[] = [];
-  const admittedMap = new Map<string, ManifestAdmittedCall>();
-  for (const c of manifest.admittedCalls) admittedMap.set(c.callUid, c);
+  const admittedMap = new Map(manifest.admittedCalls.map((c) => [c.callUid, c]));
   const knownBad = new Set(
     manifest.knownInvalidJsonLines.map(
       (k) => `${k.sessionRelPath}#L${k.physicalLineNumber}:${k.lineSha256}`,
     ),
   );
-
-  let totalGatedCalls = 0;
-  let validBashCmCalls = 0;
-  let skippedInvalidLines = 0;
+  const evalCwd = manifest.pinnedCwd ?? REPO_ROOT;
+  const offPolicy: PiHookPolicy = { ...manifest.pinnedPolicy, autofix: "off" };
+  const activeCounts: Record<"bash" | "codemode", Record<BucketKey, number>> = {
+    bash: emptyToolCounts(),
+    codemode: emptyToolCounts(),
+  };
+  const digestLines: string[] = [];
+  let totalGatedCalls = 0,
+    validBashCmCalls = 0,
+    skippedInvalidLines = 0;
   const admittedPayloads: ExtractedCall[] = [];
 
   for (const s of manifest.sessions) {
@@ -155,8 +140,7 @@ export function partitionBaselineCorpus(manifest: FrozenManifest): {
         obj = JSON.parse(line) as Record<string, unknown>;
       } catch (err) {
         void err;
-        const key = `${s.relPath}#L${li + 1}:${sha256Text(line)}`;
-        if (knownBad.has(key)) {
+        if (knownBad.has(`${s.relPath}#L${li + 1}:${sha256Text(line)}`)) {
           skippedInvalidLines++;
           continue;
         }
@@ -165,8 +149,8 @@ export function partitionBaselineCorpus(manifest: FrozenManifest): {
       }
       const msg = obj.message as { content?: unknown } | undefined;
       if (!Array.isArray(msg?.content)) continue;
-      let rawIdx = 0;
-      let gatedIdx = 0;
+      let rawIdx = 0,
+        gatedIdx = 0;
       for (const item of msg.content) {
         const part = item as { type?: unknown; name?: unknown; arguments?: unknown };
         if (part?.type !== "toolCall") continue;
@@ -174,60 +158,72 @@ export function partitionBaselineCorpus(manifest: FrozenManifest): {
         if (typeof part.name !== "string" || !GATED_NAMES.has(part.name)) continue;
         const curGated = gatedIdx++;
         totalGatedCalls++;
+        if (part.name !== "bash" && part.name !== "codemode") continue;
         const args = part.arguments as Record<string, unknown> | undefined;
-        if (part.name === "bash" || part.name === "codemode") {
-          const activeKey =
-            part.name === "bash"
-              ? typeof args?.command === "string"
-                ? "command"
-                : typeof args?.cmd === "string"
-                  ? "cmd"
-                  : ""
-              : typeof args?.code === "string"
-                ? "code"
-                : typeof args?.script === "string"
-                  ? "script"
-                  : "";
-          const rawText = activeKey.length > 0 ? String(args?.[activeKey] ?? "") : "";
-          if (rawText.trim().length > 0) {
-            validBashCmCalls++;
-            const callUid = `${s.relPath}#L${li + 1}:g${curGated}:r${curRaw}`;
-            if (admittedMap.has(callUid)) {
-              admittedPayloads.push({ callUid, toolName: part.name, activeKey, rawText });
-            }
-          }
-        }
+        const activeKey =
+          part.name === "bash"
+            ? typeof args?.command === "string"
+              ? "command"
+              : typeof args?.cmd === "string"
+                ? "cmd"
+                : ""
+            : typeof args?.code === "string"
+              ? "code"
+              : typeof args?.script === "string"
+                ? "script"
+                : "";
+        const rawText = activeKey.length > 0 ? String(args?.[activeKey] ?? "") : "";
+        if (rawText.trim().length === 0) continue;
+        validBashCmCalls++;
+        const callUid = `${s.relPath}#L${li + 1}:g${curGated}:r${curRaw}`;
+        const diagRes = evaluatePiCallDiagnostics({
+          cwd: evalCwd,
+          toolName: part.name,
+          input: { [activeKey]: rawText },
+          policy: offPolicy,
+        });
+        const bucket = classifyErrorCodes(diagRes.codes);
+        activeCounts[part.name][bucket]++;
+        digestLines.push(`${callUid}\t${part.name}\t${bucket}\t${diagRes.codes.join(",")}`);
+        if (admittedMap.has(callUid))
+          admittedPayloads.push({ callUid, toolName: part.name, activeKey, rawText });
       }
     }
   }
 
+  digestLines.sort();
+  const activePartitionDigest = sha256Text(digestLines.join("\n"));
+  const activeTargetPool = sumTargetPool(activeCounts);
   const db = manifest.dualBaselineSpec;
-  if (totalGatedCalls !== manifest.totals.totalCalls) {
+  if (totalGatedCalls !== manifest.totals.totalCalls)
     errors.push(`totalGatedCalls ${totalGatedCalls} != ${manifest.totals.totalCalls}`);
-  }
-  if (validBashCmCalls !== manifest.totals.validBashCmCalls) {
+  if (validBashCmCalls !== manifest.totals.validBashCmCalls)
     errors.push(`validBashCmCalls ${validBashCmCalls} != ${manifest.totals.validBashCmCalls}`);
-  }
-  if (skippedInvalidLines !== manifest.totals.skippedKnownInvalidJsonLines) {
+  if (skippedInvalidLines !== manifest.totals.skippedKnownInvalidJsonLines)
     errors.push(
       `skippedInvalidLines ${skippedInvalidLines} != ${manifest.totals.skippedKnownInvalidJsonLines}`,
     );
-  }
-  if (db.frozenHeadTargetPoolTotal !== 8703 || db.activeTargetPoolTotal !== 8697) {
-    errors.push("dual-baseline targetPool totals diverged from 8703/8697");
-  }
+  if (activeTargetPool !== db.activeTargetPoolTotal)
+    errors.push(`recomputed activeTargetPool ${activeTargetPool} != ${db.activeTargetPoolTotal}`);
   if (
-    db.frozenHeadMinusActiveCount !== 8 ||
-    db.activeMinusFrozenHeadCount !== 2 ||
-    db.withinTargetBucketTransitionCount !== 6
+    db.frozenHeadTargetPoolTotal - db.frozenHeadMinusActiveCount + db.activeMinusFrozenHeadCount !==
+    db.activeTargetPoolTotal
   ) {
-    errors.push("dual-baseline symmetric diff counts diverged from 8/2/6");
+    errors.push(
+      `partition conservation violated: ${db.frozenHeadTargetPoolTotal}-${db.frozenHeadMinusActiveCount}+${db.activeMinusFrozenHeadCount} != ${db.activeTargetPoolTotal}`,
+    );
   }
-  if (admittedPayloads.length !== 53) {
-    errors.push(`admittedPayloads ${admittedPayloads.length} != 53`);
-  }
+  errors.push(
+    ...verifyPartitionSnapshot(
+      manifest.activePartitionDigest ?? "",
+      activePartitionDigest,
+      db.activeBlockedPartition,
+      activeCounts,
+    ),
+  );
+  if (admittedPayloads.length !== manifest.totals.admittedTotal)
+    errors.push(`admittedPayloads ${admittedPayloads.length} != ${manifest.totals.admittedTotal}`);
 
-  const layer1Ms = performance.now() - t0;
   return {
     ok: errors.length === 0,
     partition: {
@@ -235,17 +231,21 @@ export function partitionBaselineCorpus(manifest: FrozenManifest): {
       totalGatedCalls,
       validBashCmCalls,
       skippedInvalidLines,
+      frozenHeadTargetPool: db.frozenHeadTargetPoolTotal,
+      activeTargetPool,
+      activePartitionDigest,
       admittedPayloads,
-      layer1Ms,
+      layer1Ms: performance.now() - t0,
     },
     errors,
   };
 }
 
-export function replayCorpusCounterfactual(
+export async function replayCorpusCounterfactual(
   partition: PartitionResult,
   oracles: OracleSuiteResult,
-): CounterfactualResult {
+  skipHistorical = false,
+): Promise<CounterfactualResult> {
   const errors: string[] = [];
   const { manifest, admittedPayloads } = partition;
   const offPolicy: PiHookPolicy = { ...manifest.pinnedPolicy, autofix: "off" };
@@ -253,63 +253,88 @@ export function replayCorpusCounterfactual(
   const metaByUid = new Map(manifest.admittedCalls.map((c) => [c.callUid, c]));
 
   let sVerifiedCount = 0;
-  for (const call of admittedPayloads) {
-    const meta = metaByUid.get(call.callUid);
-    const offBefore = evaluateParsedPiPayload({
-      cwd: REPO_ROOT,
-      toolName: call.toolName,
-      input: { [call.activeKey]: call.rawText },
-      policy: offPolicy,
+  if (!skipHistorical) {
+    const evalRows = admittedPayloads.map((call) => {
+      const offBefore = evaluateParsedPiPayload({
+        cwd: REPO_ROOT,
+        toolName: call.toolName,
+        input: { [call.activeKey]: call.rawText },
+        policy: offPolicy,
+      });
+      const onRes = evaluateParsedPiPayload({
+        cwd: REPO_ROOT,
+        toolName: call.toolName,
+        input: { [call.activeKey]: call.rawText },
+        policy: onPolicy,
+      });
+      const candidate =
+        onRes.decision === "allow" && onRes.rewrite !== undefined
+          ? onRes.rewrite.value
+          : call.rawText;
+      const fixes =
+        onRes.decision === "allow" && onRes.rewrite !== undefined ? onRes.rewrite.fixes : [];
+      const offAfter = evaluateParsedPiPayload({
+        cwd: REPO_ROOT,
+        toolName: call.toolName,
+        input: { [call.activeKey]: candidate },
+        policy: offPolicy,
+      });
+      const secondPass = evaluateParsedPiPayload({
+        cwd: REPO_ROOT,
+        toolName: call.toolName,
+        input: { [call.activeKey]: candidate },
+        policy: onPolicy,
+      });
+      const secondOut =
+        secondPass.decision === "allow" && secondPass.rewrite !== undefined
+          ? secondPass.rewrite.value
+          : candidate;
+      return { call, offBefore, onRes, candidate, fixes, offAfter, secondPass, secondOut };
     });
-    const onRes = evaluateParsedPiPayload({
-      cwd: REPO_ROOT,
-      toolName: call.toolName,
-      input: { [call.activeKey]: call.rawText },
-      policy: onPolicy,
-    });
-    const candidate =
-      onRes.decision === "allow" && onRes.rewrite !== undefined
-        ? onRes.rewrite.value
-        : call.rawText;
-    const fixes =
-      onRes.decision === "allow" && onRes.rewrite !== undefined ? onRes.rewrite.fixes : [];
-    const offAfter = evaluateParsedPiPayload({
-      cwd: REPO_ROOT,
-      toolName: call.toolName,
-      input: { [call.activeKey]: candidate },
-      policy: offPolicy,
-    });
-    const secondPass = evaluateParsedPiPayload({
-      cwd: REPO_ROOT,
-      toolName: call.toolName,
-      input: { [call.activeKey]: candidate },
-      policy: onPolicy,
-    });
-    const secondOut =
-      secondPass.decision === "allow" && secondPass.rewrite !== undefined
-        ? secondPass.rewrite.value
-        : candidate;
 
-    const wRes = verifyAuthorizedRewritePreservation({
-      toolName: call.toolName,
-      rawInput: call.rawText,
-      actualCandidate: candidate,
-      appliedFixes: fixes,
-      ...(meta !== undefined
-        ? { expectedInputSha256: meta.inputSha256, expectedDenyCodes: meta.codes }
-        : {}),
-      offBeforeDenied: offBefore.decision === "deny",
-      offBeforeCodes: offBefore.decision === "deny" ? extractCodesFromReason(offBefore.reason) : [],
-      onAllowed: onRes.decision === "allow",
-      offAfterAllowed: offAfter.decision === "allow",
-      secondPassOutput: secondOut,
-      syntaxOracleOk: true,
-    });
-    if (wRes.ok) sVerifiedCount++;
-    else {
-      errors.push(
-        `historical S_verified fail ${call.callUid}: c${wRes.failedConjunction} ${wRes.reason}`,
-      );
+    const bashCmds = evalRows.filter((r) => r.call.toolName === "bash").map((r) => r.candidate);
+    const cmScripts = evalRows
+      .filter((r) => r.call.toolName === "codemode")
+      .map((r) => r.candidate);
+    const bashSyn = verifyShellSyntaxOracles(bashCmds);
+    const cmSyn = await verifyQuickJsCompileOnly(cmScripts);
+    errors.push(...bashSyn.errors, ...cmSyn.errors);
+    let bIdx = 0;
+    let cIdx = 0;
+
+    for (const row of evalRows) {
+      const synOk =
+        row.call.toolName === "bash"
+          ? (bashSyn.results[bIdx++] ?? false)
+          : (cmSyn.results[cIdx++] ?? false);
+      const meta = metaByUid.get(row.call.callUid);
+      const exBefore = row.offBefore.decision === "allow" ? (row.offBefore.exemptCodes ?? []) : [];
+      const exAfter = row.onRes.decision === "allow" ? (row.onRes.exemptCodes ?? []) : [];
+      const wRes = verifyAuthorizedRewritePreservation({
+        toolName: row.call.toolName,
+        rawInput: row.call.rawText,
+        actualCandidate: row.candidate,
+        appliedFixes: row.fixes,
+        ...(meta !== undefined
+          ? { expectedInputSha256: meta.inputSha256, expectedDenyCodes: meta.codes }
+          : {}),
+        offBeforeDenied: row.offBefore.decision === "deny",
+        offBeforeCodes:
+          row.offBefore.decision === "deny" ? extractCodesFromReason(row.offBefore.reason) : [],
+        onAllowed: row.onRes.decision === "allow",
+        offAfterAllowed: row.offAfter.decision === "allow",
+        secondPassAllowed: row.secondPass.decision === "allow",
+        secondPassOutput: row.secondOut,
+        exemptionsBefore: exBefore,
+        exemptionsAfter: exAfter,
+        syntaxOracleOk: synOk,
+      });
+      if (wRes.ok) sVerifiedCount++;
+      else {
+        errors.push(
+          `historical S_verified fail ${row.call.callUid}: c${wRes.failedConjunction} ${wRes.reason}`,
+        );
+      }
     }
   }
 
@@ -325,6 +350,7 @@ export function replayCorpusCounterfactual(
       offBeforeCodes: pos.offBeforeCodes,
       onAllowed: pos.onAllowed,
       offAfterAllowed: pos.offAfterAllowed,
+      secondPassAllowed: pos.secondPassAllowed,
       secondPassOutput: pos.secondPassOutput,
       syntaxOracleOk: pos.syntaxOracleOk,
     });
@@ -336,10 +362,14 @@ export function replayCorpusCounterfactual(
     }
   }
 
-  const faults = runSevenFaultInjectionTests();
+  const verifyBatchGate = (
+    records: readonly Parameters<typeof verifyAuthorizedRewritePreservation>[0][],
+  ): boolean =>
+    records.length > 0 && records.every((rec) => verifyAuthorizedRewritePreservation(rec).ok);
+  const faults = runSevenFaultInjectionTests(verifyBatchGate);
   errors.push(...faults.errors);
 
-  const admittedTotal = admittedPayloads.length;
+  const admittedTotal = skipHistorical ? 0 : admittedPayloads.length;
   const liftPct = admittedTotal > 0 ? (sVerifiedCount / admittedTotal) * 100 : 0;
   return {
     admittedTotal,
@@ -357,9 +387,12 @@ export function assertReplayAndTimingGates(
   layer1Ms: number,
   layer2Ms: number,
   layer3Ms: number,
+  portable = false,
 ): { readonly ok: boolean; readonly errors: readonly string[] } {
   const errors: string[] = [...cf.errors, ...oracles.errors];
-  if (cf.sVerifiedCount < 51) errors.push(`S_verified ${cf.sVerifiedCount}/53 < 51 floor (95%)`);
+  if (!portable && cf.sVerifiedCount < 51) {
+    errors.push(`S_verified ${cf.sVerifiedCount}/${cf.admittedTotal} < 51 floor (95%)`);
+  }
   if (cf.faultInjectionsRejected !== 7) {
     errors.push(`faultInjectionsRejected ${cf.faultInjectionsRejected} != 7`);
   }
@@ -369,79 +402,66 @@ export function assertReplayAndTimingGates(
   if (oracles.negativeFixtures < 32) {
     errors.push(`negativeFixtures ${oracles.negativeFixtures} < 32`);
   }
+  if (cf.livePositivesVerified !== oracles.positiveCandidates.length) {
+    errors.push(
+      `livePositivesVerified ${cf.livePositivesVerified} != ${oracles.positiveCandidates.length}`,
+    );
+  }
   if (oracles.pipeByteDiffs !== 0 || oracles.ptyByteDiffs !== 0) {
     errors.push(`byte diffs detected: pipe=${oracles.pipeByteDiffs} pty=${oracles.ptyByteDiffs}`);
   }
   const totalMs = layer1Ms + layer2Ms + layer3Ms;
-  if (layer1Ms > 3000) errors.push(`Layer 1 budget exceeded: ${layer1Ms.toFixed(1)}ms > 3000ms`);
+  if (layer1Ms > 6000) errors.push(`Layer 1 budget exceeded: ${layer1Ms.toFixed(1)}ms > 6000ms`);
   if (layer2Ms > 4000) errors.push(`Layer 2 budget exceeded: ${layer2Ms.toFixed(1)}ms > 4000ms`);
   if (layer3Ms > 3000) errors.push(`Layer 3 budget exceeded: ${layer3Ms.toFixed(1)}ms > 3000ms`);
-  if (totalMs > 10000) errors.push(`Total budget exceeded: ${totalMs.toFixed(1)}ms > 10000ms`);
+  if (totalMs > 12000) errors.push(`Total budget exceeded: ${totalMs.toFixed(1)}ms > 12000ms`);
   return { ok: errors.length === 0, errors };
 }
 
 export function formatReplayReport(
   ok: boolean,
+  partition: PartitionResult,
   cf: CounterfactualResult,
   oracles: OracleSuiteResult,
-  layer1Ms: number,
   layer2Ms: number,
   layer3Ms: number,
   errors: readonly string[],
 ): string {
-  return JSON.stringify(
-    {
-      ok,
-      ruleRev: "v2-r10",
-      frozenHeadTargetPool: 8703,
-      activeTargetPool: 8697,
-      sVerified: `${cf.sVerifiedCount}/${cf.admittedTotal}`,
-      liftPct: Number(cf.liftPct.toFixed(2)),
-      livePositivesVerified: cf.livePositivesVerified,
-      faultInjectionsRejected: cf.faultInjectionsRejected,
-      liveW203Pairs: oracles.liveW203Pairs,
-      ptyGrepCombos: oracles.ptyGrepCombos,
-      e106Pairs: oracles.e106Pairs,
-      negativeFixtures: oracles.negativeFixtures,
-      pipeByteDiffs: oracles.pipeByteDiffs,
-      ptyByteDiffs: oracles.ptyByteDiffs,
-      driftOk: oracles.drift.ok,
-      witnessSrcImports: oracles.drift.witnessSrcImports,
-      timingsMs: {
-        layer1: Number(layer1Ms.toFixed(1)),
-        layer2: Number(layer2Ms.toFixed(1)),
-        layer3: Number(layer3Ms.toFixed(1)),
-        total: Number((layer1Ms + layer2Ms + layer3Ms).toFixed(1)),
-      },
-      errors,
-    },
-    null,
-    2,
-  );
+  return formatReplayReportImpl(ok, partition, cf, oracles, layer2Ms, layer3Ms, errors);
 }
 
-export async function runAutofixVerificationSuite(): Promise<number> {
+export async function runAutofixVerificationSuite(portable = false): Promise<number> {
   const loaded = loadAndVerifyFrozenManifest();
   if (!loaded.ok || loaded.manifest === undefined) {
     process.stderr.write(`${JSON.stringify({ ok: false, errors: loaded.errors })}\n`);
     return 1;
   }
-  const part = partitionBaselineCorpus(loaded.manifest);
+  const part = portable
+    ? makePortablePartitionState(loaded.manifest)
+    : partitionBaselineCorpus(loaded.manifest);
   const tLayer2 = performance.now();
   const oracles = await runAllOraclesAndDiffs();
   const layer2Ms = performance.now() - tLayer2;
   const tLayer3 = performance.now();
-  const cf = replayCorpusCounterfactual(part.partition, oracles);
+  const cf = await replayCorpusCounterfactual(part.partition, oracles, portable);
   const layer3Ms = performance.now() - tLayer3;
-  const gate = assertReplayAndTimingGates(cf, oracles, part.partition.layer1Ms, layer2Ms, layer3Ms);
+  const gate = assertReplayAndTimingGates(
+    cf,
+    oracles,
+    part.partition.layer1Ms,
+    layer2Ms,
+    layer3Ms,
+    portable,
+  );
   const allErrors = [...part.errors, ...gate.errors];
   const ok = part.ok && gate.ok;
   process.stdout.write(
-    `${formatReplayReport(ok, cf, oracles, part.partition.layer1Ms, layer2Ms, layer3Ms, allErrors)}\n`,
+    `${formatReplayReport(ok, part.partition, cf, oracles, layer2Ms, layer3Ms, allErrors)}\n`,
   );
   return ok ? 0 : 1;
 }
 
 if (import.meta.main) {
-  runAutofixVerificationSuite().then((code) => process.exit(code));
+  const portable = process.argv.includes("--portable");
+  runAutofixVerificationSuite(portable).then((code) => process.exit(code));
 }

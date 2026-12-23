@@ -44,20 +44,30 @@ export type PiHookDecision =
     }
   | { readonly decision: "deny"; readonly reason: string };
 
+export interface RequestSnapshot {
+  readonly toolName: string;
+  readonly autofixOn: boolean;
+  readonly activeKey: string;
+  readonly originalValue: string;
+}
+
 interface PendingCall {
   readonly resolve: (decision: PiHookDecision) => void;
   readonly timer: ReturnType<typeof setTimeout>;
+  readonly snapshot: RequestSnapshot;
 }
 
 interface ChildSession {
   readonly proc: ChildProcessWithoutNullStreams;
   readonly rl: readline.Interface;
   readonly pending: Map<number, PendingCall>;
-  readonly seenIds: Set<number>;
+  firstId: number;
+  maxIssuedId: number;
   closed: boolean;
 }
 
 const RPC_TIMEOUT_MS = 10_000;
+const MAX_PENDING_CALLS = 64;
 
 function isExecutableFile(filePath: string): boolean {
   try {
@@ -100,16 +110,101 @@ function isValidRewrite(raw: unknown): raw is PiHookRewrite {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
   const obj = raw as Record<string, unknown>;
   if (typeof obj.key !== "string" || obj.key.length === 0) return false;
-  if (typeof obj.value !== "string") return false;
+  if (typeof obj.value !== "string" || obj.value.length === 0) return false;
   if (!Array.isArray(obj.fixes) || obj.fixes.length === 0) return false;
   for (const f of obj.fixes) {
     if (typeof f !== "object" || f === null || Array.isArray(f)) return false;
     const rec = f as Record<string, unknown>;
     if (rec.code !== "E106" && rec.code !== "W203" && rec.code !== "TS_ERASE") return false;
-    if (typeof rec.startOffset !== "number" || typeof rec.endOffset !== "number") return false;
+    if (
+      typeof rec.startOffset !== "number" ||
+      typeof rec.endOffset !== "number" ||
+      !Number.isSafeInteger(rec.startOffset) ||
+      !Number.isSafeInteger(rec.endOffset) ||
+      rec.startOffset < 0 ||
+      rec.endOffset < rec.startOffset
+    ) {
+      return false;
+    }
     if (typeof rec.before !== "string" || typeof rec.after !== "string") return false;
   }
   return true;
+}
+
+export function reconstructRewriteFromFixes(
+  toolName: string,
+  original: string,
+  fixes: readonly PiHookFixRecord[],
+): { readonly ok: true; readonly value: string } | { readonly ok: false; readonly reason: string } {
+  if (fixes.length === 0) return { ok: false, reason: "empty fixes list" };
+  let cur = original;
+  let startIdx = 0;
+  const first = fixes[0];
+  if (first !== undefined && first.code === "TS_ERASE") {
+    if (toolName !== "codemode") {
+      return { ok: false, reason: "TS_ERASE fix only allowed on codemode tool" };
+    }
+    if (
+      first.startOffset !== 0 ||
+      first.endOffset !== original.length ||
+      first.before !== original ||
+      first.after.length !== original.length
+    ) {
+      return { ok: false, reason: "TS_ERASE fix does not match length-preserving original" };
+    }
+    cur = first.after;
+    startIdx = 1;
+  }
+  const rest = fixes.slice(startIdx);
+  if (rest.length === 0) return { ok: true, value: cur };
+  const sorted = [...rest].sort((a, b) => a.startOffset - b.startOffset);
+  let prevEnd = 0;
+  for (const f of sorted) {
+    if (f.code === "TS_ERASE") return { ok: false, reason: "unexpected non-leading TS_ERASE fix" };
+    if (f.startOffset < prevEnd || f.endOffset < f.startOffset || f.endOffset > cur.length) {
+      return { ok: false, reason: "overlapping or out-of-bounds patch span" };
+    }
+    if (cur.slice(f.startOffset, f.endOffset) !== f.before) {
+      return { ok: false, reason: "patch before-slice mismatch against input" };
+    }
+    if (f.code === "E106" && f.after !== `set -o pipefail; ${f.before}`) {
+      return { ok: false, reason: "E106 patch is not exact 'set -o pipefail; ' prefix" };
+    }
+    prevEnd = f.endOffset;
+  }
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const f = sorted[i];
+    if (f === undefined) continue;
+    cur = `${cur.slice(0, f.startOffset)}${f.after}${cur.slice(f.endOffset)}`;
+  }
+  return { ok: true, value: cur };
+}
+
+export function validateDecisionAgainstSnapshot(
+  decision: PiHookDecision,
+  snap: RequestSnapshot,
+): string | null {
+  if (decision.decision !== "allow") return null;
+  if (decision.rewrite === undefined) return null;
+  if (snap.toolName !== "bash" && snap.toolName !== "codemode") {
+    return `rewrite unexpected for tool '${snap.toolName}'`;
+  }
+  if (!snap.autofixOn) {
+    return "rewrite returned while policy.autofix is off";
+  }
+  const rw = decision.rewrite;
+  if (rw.key !== snap.activeKey) {
+    return `rewrite key '${rw.key}' != active key '${snap.activeKey}'`;
+  }
+  if (rw.value === snap.originalValue) {
+    return "rewrite value is unchanged from original";
+  }
+  const rebuilt = reconstructRewriteFromFixes(snap.toolName, snap.originalValue, rw.fixes);
+  if (!rebuilt.ok) return rebuilt.reason;
+  if (rebuilt.value !== rw.value) {
+    return "reconstructed patches do not match rewrite.value";
+  }
+  return null;
 }
 
 export function parseWireDecision(
@@ -117,6 +212,9 @@ export function parseWireDecision(
 ):
   | { readonly ok: true; readonly id: number; readonly decision: PiHookDecision }
   | { readonly ok: false; readonly reason: string } {
+  if (line.trim().length === 0) {
+    return { ok: false, reason: "empty response line from hook server" };
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(line);
@@ -128,8 +226,8 @@ export function parseWireDecision(
     return { ok: false, reason: "hook server response is not a JSON object" };
   }
   const obj = parsed as Record<string, unknown>;
-  if (typeof obj.id !== "number" || !Number.isFinite(obj.id)) {
-    return { ok: false, reason: "hook server response missing numeric id" };
+  if (typeof obj.id !== "number" || !Number.isSafeInteger(obj.id) || obj.id < 1) {
+    return { ok: false, reason: "hook server response missing valid positive integer id" };
   }
   if (obj.decision === "deny") {
     if (typeof obj.reason !== "string" || obj.reason.length === 0) {
@@ -138,9 +236,16 @@ export function parseWireDecision(
     return { ok: true, id: obj.id, decision: { decision: "deny", reason: obj.reason } };
   }
   if (obj.decision === "allow") {
-    const exemptCodes = Array.isArray(obj.exemptCodes)
-      ? obj.exemptCodes.filter((c): c is string => c === "W203" || c === "W204")
-      : undefined;
+    let exemptCodes: string[] | undefined;
+    if (obj.exemptCodes !== undefined) {
+      if (
+        !Array.isArray(obj.exemptCodes) ||
+        !obj.exemptCodes.every((c) => c === "W203" || c === "W204")
+      ) {
+        return { ok: false, reason: "allow response has invalid exemptCodes" };
+      }
+      exemptCodes = obj.exemptCodes as string[];
+    }
     if (obj.rewrite !== undefined && !isValidRewrite(obj.rewrite)) {
       return { ok: false, reason: "allow response has invalid rewrite schema" };
     }
@@ -172,22 +277,26 @@ export function handleLine(
   session: ChildSession,
   onFatal: (target: ChildSession, reason: string) => void,
 ): void {
-  if (line.trim().length === 0) return;
   const parsed = parseWireDecision(line);
   if (!parsed.ok) {
     onFatal(session, parsed.reason);
     return;
   }
-  if (session.seenIds.has(parsed.id)) {
-    onFatal(session, `duplicate response id ${parsed.id}`);
-    return;
-  }
   const waiter = session.pending.get(parsed.id);
   if (waiter === undefined) {
-    onFatal(session, `unknown response id ${parsed.id}`);
+    const isDuplicate =
+      session.firstId > 0 && parsed.id >= session.firstId && parsed.id <= session.maxIssuedId;
+    onFatal(
+      session,
+      isDuplicate ? `duplicate response id ${parsed.id}` : `unknown response id ${parsed.id}`,
+    );
     return;
   }
-  session.seenIds.add(parsed.id);
+  const snapErr = validateDecisionAgainstSnapshot(parsed.decision, waiter.snapshot);
+  if (snapErr !== null) {
+    onFatal(session, snapErr);
+    return;
+  }
   session.pending.delete(parsed.id);
   clearTimeout(waiter.timer);
   waiter.resolve(parsed.decision);
@@ -217,7 +326,8 @@ export function ensureRunning(
     proc,
     rl,
     pending: new Map(),
-    seenIds: new Set(),
+    firstId: 0,
+    maxIssuedId: 0,
     closed: false,
   };
   rl.on("line", (line) => {
@@ -236,6 +346,23 @@ export function ensureRunning(
     onClose(session, `hook server exited (code=${String(code)}, signal=${String(signal)})`);
   });
   return session;
+}
+
+function buildRequestSnapshot(req: PiHookRequest): RequestSnapshot {
+  const keys =
+    req.toolName === "bash"
+      ? ["command", "cmd", "CommandLine"]
+      : req.toolName === "codemode"
+        ? ["code", "script"]
+        : [];
+  const activeKey = keys.find((k) => typeof req.input[k] === "string") ?? "";
+  const originalValue = activeKey.length > 0 ? String(req.input[activeKey] ?? "") : "";
+  return {
+    toolName: req.toolName,
+    autofixOn: req.policy.autofix === "on",
+    activeKey,
+    originalValue,
+  };
 }
 
 export function evaluate(client: CmPiClient, req: PiHookRequest): Promise<PiHookDecision> {
@@ -298,7 +425,15 @@ export class CmPiClient {
       return Promise.resolve(makeClientErrorDecision("cm hook server unavailable"));
     }
     this.session = session;
+    if (session.pending.size >= MAX_PENDING_CALLS) {
+      return Promise.resolve(
+        makeClientErrorDecision(`hook client pending queue full (${MAX_PENDING_CALLS})`),
+      );
+    }
     const id = this.nextId++;
+    if (session.firstId === 0) session.firstId = id;
+    session.maxIssuedId = id;
+    const snapshot = buildRequestSnapshot(req);
     const payload = JSON.stringify({ id, ...req });
 
     return new Promise((resolve) => {
@@ -309,7 +444,7 @@ export class CmPiClient {
         }
       }, RPC_TIMEOUT_MS);
 
-      session.pending.set(id, { resolve, timer });
+      session.pending.set(id, { resolve, timer, snapshot });
       try {
         session.proc.stdin.write(`${payload}\n`);
       } catch (err) {

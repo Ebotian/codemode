@@ -10,10 +10,12 @@ import {
   statSync,
 } from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
+import { resolveTmpBase } from "./env.ts";
 
-const SCRATCH_BASE = path.join(os.homedir(), ".cache", "agy-tmp");
+const SCRATCH_BASE = resolveTmpBase();
+const PTY_EOF_SENTINEL = "\x1eCM_PTY_END_7F9A\x1e";
+const PTY_EOF_SENTINEL_BYTES = new TextEncoder().encode(PTY_EOF_SENTINEL);
 
 export interface SandboxTreeEntry {
   readonly relPath: string;
@@ -127,23 +129,19 @@ export async function runHostCapabilityPreflight(): Promise<CapabilityPreflightR
     rmSync(sockDir, { recursive: true, force: true });
   }
 
-  // 3. Bun.Terminal PTY
+  // 3. Bun.Terminal PTY with verified separate stderr capture
   let pty = false;
   try {
-    const chunks: Uint8Array[] = [];
-    const term = new Bun.Terminal({
-      cols: 80,
-      rows: 24,
-      data: (_t, data) => chunks.push(new Uint8Array(data)),
+    const sep = await runPtyCommand("printf 'OUT\\n'; printf 'ERR\\n' >&2", SCRATCH_BASE, {
+      LC_ALL: "C.UTF-8",
     });
-    const proc = Bun.spawn(["/bin/bash", "-c", "printf ptyok"], {
-      terminal: term,
-      stderr: "pipe",
-    });
-    const code = await proc.exited;
-    term.close();
-    const out = Buffer.concat(chunks).toString("utf8");
-    pty = code === 0 && out.includes("ptyok");
+    const outText = Buffer.from(sep.stdout).toString("utf8");
+    const errText = Buffer.from(sep.stderr).toString("utf8");
+    pty =
+      sep.exitCode === 0 &&
+      outText.includes("OUT") &&
+      !outText.includes("ERR") &&
+      errText === "ERR\n";
   } catch (err) {
     void err;
   }
@@ -179,33 +177,83 @@ export function runPipeCommand(
   };
 }
 
+function stripSentinel(raw: Uint8Array): Uint8Array {
+  const buf = Buffer.from(raw);
+  const idx = buf.lastIndexOf(PTY_EOF_SENTINEL_BYTES);
+  if (idx < 0) return raw;
+  return new Uint8Array(buf.subarray(0, idx));
+}
+
 export async function runPtyCommand(
   cmd: string,
   cwd: string,
   env: Record<string, string>,
 ): Promise<TransportExecResult> {
+  const errDir = mkdtempSync(path.join(SCRATCH_BASE, "pty-err-"));
+  const errFile = path.join(errDir, "stderr.bin");
   const outChunks: Uint8Array[] = [];
+  let tail = "";
+  let resolved = false;
+  let resolveDone!: () => void;
+  const doneP = new Promise<void>((r) => {
+    resolveDone = r;
+  });
+  const markDone = (): void => {
+    if (!resolved) {
+      resolved = true;
+      resolveDone();
+    }
+  };
+  const decoder = new TextDecoder("utf-8", { fatal: false });
   const term = new Bun.Terminal({
     cols: 120,
     rows: 40,
-    data: (_t, data) => outChunks.push(new Uint8Array(data)),
+    data: (_t, data) => {
+      const copy = new Uint8Array(data);
+      outChunks.push(copy);
+      tail = `${tail}${decoder.decode(copy, { stream: true })}`.slice(-128);
+      if (tail.includes(PTY_EOF_SENTINEL)) markDone();
+    },
+    exit: () => {
+      markDone();
+    },
   });
-  const proc = Bun.spawn(["/bin/bash", "-c", cmd], {
-    cwd,
-    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TERM: "xterm-256color", ...env },
-    terminal: term,
-    stderr: "pipe",
-  });
-  const [exitCode, errBuf] = await Promise.all([
-    proc.exited,
-    new Response(proc.stderr).arrayBuffer(),
-  ]);
-  term.close();
-  return {
-    exitCode,
-    stdout: new Uint8Array(Buffer.concat(outChunks)),
-    stderr: new Uint8Array(errBuf),
-  };
+  try {
+    const proc = Bun.spawn(
+      [
+        "/bin/bash",
+        "-c",
+        '/bin/bash -c "$1" 2>"$2"; __cm_ec=$?; printf "%s" "$3"; exit "$__cm_ec"',
+        "--",
+        cmd,
+        errFile,
+        PTY_EOF_SENTINEL,
+      ],
+      {
+        cwd,
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TERM: "xterm-256color", ...env },
+        terminal: term,
+        detached: true,
+      },
+    );
+    const [exitCode] = await Promise.all([proc.exited, doneP]);
+    term.close();
+    const rawOut = new Uint8Array(Buffer.concat(outChunks));
+    let errBytes: Uint8Array = new Uint8Array(0);
+    try {
+      errBytes = new Uint8Array(readFileSync(errFile));
+    } catch (err) {
+      void err;
+    }
+    return {
+      exitCode,
+      stdout: stripSentinel(rawOut),
+      stderr: errBytes,
+    };
+  } finally {
+    if (!term.closed) term.close();
+    rmSync(errDir, { recursive: true, force: true });
+  }
 }
 
 export function cloneSandbox(srcDir: string, prefix: string): string {

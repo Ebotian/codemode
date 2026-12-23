@@ -3,9 +3,13 @@ import type { CommandSubst, Word } from "../ast.ts";
 import {
   advance,
   atEof,
+  decodeAnsiCBytes,
   type LexCursor,
   makeSpan,
   peek,
+  pushUtf8Text,
+  SINGLE_ESC_BYTES,
+  scanHexRun,
   skipHeredocInsideSubst,
 } from "./cursor.ts";
 
@@ -33,69 +37,56 @@ function readSingleQuoted(c: LexCursor): { readonly raw: string; readonly value:
   return { raw, value };
 }
 
-function readDollarSingleQuoted(c: LexCursor): { readonly raw: string; readonly value: string } {
+function readDollarSingleQuoted(c: LexCursor): {
+  readonly raw: string;
+  readonly value: string;
+  readonly lossy: boolean;
+} {
   const startLine = c.line;
   const startCol = c.col;
   let raw = advance(c) + advance(c);
-  let value = "";
+  const bytes: number[] = [];
   while (!atEof(c)) {
     const ch = advance(c);
     raw += ch;
     if (ch === "'") {
-      return { raw, value };
+      return { raw, ...decodeAnsiCBytes(bytes) };
     }
-    if (ch === "\\") {
-      if (atEof(c)) break;
-      const esc = advance(c);
-      raw += esc;
-      if (esc === "a") value += "\x07";
-      else if (esc === "b") value += "\b";
-      else if (esc === "e" || esc === "E") value += "\x1b";
-      else if (esc === "f") value += "\f";
-      else if (esc === "n") value += "\n";
-      else if (esc === "r") value += "\r";
-      else if (esc === "t") value += "\t";
-      else if (esc === "v") value += "\v";
-      else if (esc === "\\" || esc === "'" || esc === '"' || esc === "?") value += esc;
-      else if (esc === "x") {
-        let hex = "";
-        for (let k = 0; k < 2 && /[0-9A-Fa-f]/.test(peek(c)); k++) {
-          const d = advance(c);
-          raw += d;
-          hex += d;
-        }
-        value += hex.length > 0 ? String.fromCharCode(Number.parseInt(hex, 16)) : "\\x";
-      } else if (esc === "u" || esc === "U") {
-        const maxDigits = esc === "u" ? 4 : 8;
-        let hex = "";
-        for (let k = 0; k < maxDigits && /[0-9A-Fa-f]/.test(peek(c)); k++) {
-          const d = advance(c);
-          raw += d;
-          hex += d;
-        }
-        if (hex.length > 0) {
-          const cp = Number.parseInt(hex, 16);
-          value += cp <= 0x10ffff ? String.fromCodePoint(cp) : `\\${esc}${hex}`;
-        } else {
-          value += `\\${esc}`;
-        }
-      } else if (esc === "c" && !atEof(c)) {
-        const ctrl = advance(c);
-        raw += ctrl;
-        value += String.fromCharCode(ctrl.charCodeAt(0) & 0x1f);
-      } else if (/[0-7]/.test(esc)) {
-        let oct = esc;
-        for (let k = 0; k < 2 && /[0-7]/.test(peek(c)); k++) {
-          const d = advance(c);
-          raw += d;
-          oct += d;
-        }
-        value += String.fromCharCode(Number.parseInt(oct, 8) & 0xff);
-      } else {
-        value += `\\${esc}`;
+    if (ch !== "\\") {
+      pushUtf8Text(bytes, ch);
+      continue;
+    }
+    if (atEof(c)) break;
+    const esc = advance(c);
+    raw += esc;
+    const simple = SINGLE_ESC_BYTES[esc];
+    if (simple !== undefined) {
+      bytes.push(simple);
+    } else if (esc === "x") {
+      const h = scanHexRun(c, 2);
+      raw += h.raw;
+      if (h.hex.length > 0) bytes.push(Number.parseInt(h.hex, 16) & 0xff);
+      else pushUtf8Text(bytes, "\\x");
+    } else if (esc === "u" || esc === "U") {
+      const h = scanHexRun(c, esc === "u" ? 4 : 8);
+      raw += h.raw;
+      const cp = h.hex.length > 0 ? Number.parseInt(h.hex, 16) : -1;
+      if (cp >= 0 && cp <= 0x10ffff) pushUtf8Text(bytes, String.fromCodePoint(cp));
+      else pushUtf8Text(bytes, `\\${esc}${h.hex}`);
+    } else if (esc === "c" && !atEof(c)) {
+      const ctrl = advance(c);
+      raw += ctrl;
+      bytes.push(ctrl.charCodeAt(0) & 0x1f);
+    } else if (/[0-7]/.test(esc)) {
+      let oct = esc;
+      for (let k = 0; k < 2 && /[0-7]/.test(peek(c)); k++) {
+        const d = advance(c);
+        raw += d;
+        oct += d;
       }
+      bytes.push(Number.parseInt(oct, 8) & 0xff);
     } else {
-      value += ch;
+      pushUtf8Text(bytes, `\\${esc}`);
     }
   }
   c.issues.push({
@@ -104,7 +95,7 @@ function readDollarSingleQuoted(c: LexCursor): { readonly raw: string; readonly 
     span: makeSpan(c, startLine, startCol, c.line, c.col),
     snippet: raw,
   });
-  return { raw, value };
+  return { raw, ...decodeAnsiCBytes(bytes) };
 }
 
 function scanCommandSubst(c: LexCursor): {
@@ -407,6 +398,7 @@ export function readWord(c: LexCursor): Word {
       const dsq = readDollarSingleQuoted(c);
       raw += dsq.raw;
       value += dsq.value;
+      if (dsq.lossy) dynamic = true;
       continue;
     }
     if (ch === "$" && peek(c, 1) === '"') {

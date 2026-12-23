@@ -12,6 +12,7 @@ import {
   getCallCalleeName,
   getNumericLiteralValue,
   getScriptKind,
+  isShadowedLocalObject,
   isStaticString,
   nodeToSpan,
   scanCommentDirectives,
@@ -68,9 +69,14 @@ function isShellCalleeExpression(calleeExpr: ts.Expression): boolean {
     const method = inner.name.text;
     const owner = unwrapParens(inner.expression);
     if (ts.isIdentifier(owner) && owner.text === "tools" && TOOLS_SHELL_METHODS.has(method)) {
+      return !isShadowedLocalObject(owner);
+    }
+    if (ANY_OWNER_SHELL_METHODS.has(method)) {
+      if (ts.isIdentifier(owner) && isShadowedLocalObject(owner)) {
+        return false;
+      }
       return true;
     }
-    return ANY_OWNER_SHELL_METHODS.has(method);
   }
   return false;
 }

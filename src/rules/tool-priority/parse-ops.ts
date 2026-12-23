@@ -27,7 +27,23 @@ export type ClassifyTargetsFn = (
   config: ToolPriorityConfig,
 ) => TargetClassification;
 
-const INFO_FLAGS = new Set(["--version", "-V", "--help", "-h", "--type-list"]);
+const GREP_INFO_FLAGS = new Set(["--version", "-V", "--help"]);
+const RG_SD_INFO_FLAGS = new Set(["--version", "-V", "--help", "-h", "--type-list"]);
+const DEFAULT_INFO_FLAGS = new Set(["--version", "--help"]);
+
+export function hasInfoFlag(toolName: string, args: readonly string[]): boolean {
+  const allowed =
+    toolName === "grep" || toolName === "egrep" || toolName === "fgrep"
+      ? GREP_INFO_FLAGS
+      : toolName === "rg" || toolName === "sd"
+        ? RG_SD_INFO_FLAGS
+        : DEFAULT_INFO_FLAGS;
+  for (const a of args) {
+    if (a === "--") break;
+    if (allowed.has(a)) return true;
+  }
+  return false;
+}
 const GENERAL_TEXT: TargetClassification = { category: "general-text" };
 
 const FIND_UNSUPPORTED_PREDICATES = new Set([
@@ -78,10 +94,6 @@ const FIND_UNSUPPORTED_PREDICATES = new Set([
   "-fstype",
   "-regextype",
 ]);
-
-export function hasInfoFlag(args: readonly string[]): boolean {
-  return args.some((a) => INFO_FLAGS.has(a));
-}
 
 export function isRegexOnlyPattern(pattern: string | undefined): boolean {
   if (!pattern) return false;
@@ -168,7 +180,7 @@ export function parseSedCommand(
   config: ToolPriorityConfig,
   classifyTargets: ClassifyTargetsFn,
 ): ParsedToolCall | null {
-  if (hasInfoFlag(args)) return null;
+  if (hasInfoFlag("sed", args)) return null;
   const expressions: string[] = [];
   const positional: string[] = [];
   let hasScriptFile = false;
@@ -258,7 +270,7 @@ export function parseSdCommand(
   config: ToolPriorityConfig,
   classifyTargets: ClassifyTargetsFn,
 ): ParsedToolCall | null {
-  if (hasInfoFlag(args)) return null;
+  if (hasInfoFlag("sd", args)) return null;
   const positional: string[] = [];
   let seenDoubleDash = false;
 
@@ -302,7 +314,7 @@ export function parseSdCommand(
 }
 
 export function parseFindCommand(args: readonly string[]): ParsedToolCall | null {
-  if (hasInfoFlag(args)) return null;
+  if (hasInfoFlag("find", args)) return null;
   for (const a of args) {
     if (FIND_UNSUPPORTED_PREDICATES.has(a)) {
       return null;
@@ -390,7 +402,7 @@ export function parseStructuredInspectCommand(
   config: ToolPriorityConfig,
   classifyTargets: ClassifyTargetsFn,
 ): ParsedToolCall | null {
-  if (hasInfoFlag(args)) return null;
+  if (hasInfoFlag(cmd.commandName, args)) return null;
   const name = cmd.commandName;
   const isCut = name === "cut";
   const valueFlags = isCut

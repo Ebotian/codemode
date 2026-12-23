@@ -6,7 +6,7 @@
   id: "REQ-TS-001",
   goal: "GOAL-001",
   rfc: "MUST",
-  statement: "eraseCodemodeTypes MUST enforce the 4-criterion syntactic erasure contract on Pi Codemode 1.10.0's exact (async () => {${code}\\n}) wrapper (vm.js:274, source.js:78-97) within warm p50 <= 0.05 ms, p99 <= 1.50 ms (N <= 16 KiB) — (1) ts.createSourceFile ScriptKind.TS parseDiagnostics == empty on input W and ScriptKind.JS parseDiagnostics == empty on output W', (2) 0 TS1294-prohibited constructs, (3) 0 QuickJS-3.6.2-unsupported or NLTH/precedence-shifting constructs, and (4) 100% controlled-fixture runtime execution value equivalence vs ts.transpileModule(W, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText in real quickjs-wasi@3.6.2 (including 'class C { x: number; } return Object.hasOwn(new C(), \"x\");' -> true, '(obj.get as () => number)()' -> 42, 'delete (obj.x as unknown)' -> true, 'typeof (undeclared as unknown)' -> 'undefined', declare enum/namespace, uninstantiated namespace, using, 'use strict', and ASI; historical corpus scripts compile-checked only; non-TS1294 contextual/semantic tsc --noEmit diagnostics TS1184/TS1235/TS2703/TS2304 reported separately) — preserving exact UTF-16 length, 4-terminator index-set identity, line-1 // @options:, 0 intra-statement ';', and full recursive runtime AST tree isomorphism.",
+  statement: "eraseCodemodeTypes MUST enforce the 4-criterion syntactic erasure contract on Pi Codemode 1.10.0's exact (async () => {${code}\\n}) wrapper (vm.js:274, source.js:78-97) within 2-tier warm budgets (64 decls: p50 <= 0.60 ms, p99 <= 2.50 ms; 512 decls: p50 <= 3.50 ms, p99 <= 10.0 ms) — (1) ts.createSourceFile ScriptKind.TS parseDiagnostics == empty on input W and ScriptKind.JS parseDiagnostics == empty on output W' (zero-span path still runs verifyRuntimeAstBijection), (2) 0 TS1294-prohibited constructs, (3) 0 QuickJS-3.6.2-unsupported or NLTH/precedence-shifting constructs (including scanner-based findAngleListBounds for trailing-comma id<T,>, optional class method 'foo?()', 'extends Object', and generalized trailing-assertion ASI guard before '[2]'), and (4) 100% controlled-fixture runtime execution value equivalence vs ts.transpileModule(W, { compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext } }).outputText in real quickjs-wasi@3.6.2 (resolved portably via scripts/verify/pi/env.ts) — preserving exact UTF-16 length, 4-terminator index-set identity, line-1 // @options:, 0 intra-statement ';', and full recursive runtime AST tree isomorphism.",
   owners: ("mod.ts_erasable::eraseCodemodeTypes", "mod.ts_erasable::blankSpansWithAsiGuard", "mod.ts_erasable::verifyRuntimeAstBijection"),
   algo: "ALGO-TS-ERASE-01",
   evidence: ("EV-CODE-001", "EV-PAPER-001", "EV-PROBE-001", "EV-PROBE-003", "EV-PROBE-004", "EV-PROBE-005", "EV-PROBE-006", "EV-PROBE-007", "EV-PROBE-009", "EV-PROBE-010", "EV-PROBE-011", "EV-OSS-001"),
@@ -19,8 +19,8 @@
     fv: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/ts-erasure-invariants.smt2 --expect-unsat 3",
     live: "bun test tests/frontends/erasable-ts.test.ts",
   ),
-  probe-rev: 9,
-  metrics: (utf16_offset_drift_max: 0, intra_stmt_semi_max: 0, ast_tree_mismatch_max: 0, directive_prologue_mismatch_max: 0, asi_value_mismatch_max: 0, p50_ms_max: 0.05, p99_ms_max: 1.5),
+  probe-rev: 10,
+  metrics: (utf16_offset_drift_max: 0, intra_stmt_semi_max: 0, ast_tree_mismatch_max: 0, directive_prologue_mismatch_max: 0, asi_value_mismatch_max: 0, small_p50_ms_max: 0.60, small_p99_ms_max: 2.50, large_p50_ms_max: 3.50, large_p99_ms_max: 10.0),
 )
 
 #req(
@@ -40,7 +40,7 @@
     fv: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/ts-wrapper-coords.smt2 --expect-unsat 2",
     live: "bun test tests/frontends/erasable-ts-reject.test.ts",
   ),
-  probe-rev: 6,
+  probe-rev: 7,
   metrics: (stderr_warning_bytes_max: 0, synthetic_helpers_max: 0, silent_precedence_flip_max: 0),
 )
 
@@ -61,7 +61,7 @@
     fv: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/disjoint-patch-splice.smt2 --expect-unsat 3",
     live: "bun test tests/core/autofix-shell.test.ts",
   ),
-  probe-rev: 10,
+  probe-rev: 11,
   metrics: (idempotence_pct: 100, residual_err_max: 0, unsafe_rewrite_max: 0),
 )
 
@@ -82,7 +82,7 @@
     fv: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/veto-lattice-non-escape.smt2 --expect-unsat 2",
     live: "bun test tests/core/autofix-redlines.test.ts",
   ),
-  probe-rev: 5,
+  probe-rev: 6,
   metrics: (safety_redline_escape_max: 0, manual_rule_mutation_max: 0, async_ro_cache_miss_allow_max: 0),
 )
 
@@ -90,7 +90,7 @@
   id: "REQ-HOOK-001",
   goal: "GOAL-001",
   rfc: "MUST",
-  statement: "PolicyController.toHookPolicy() MUST send explicit policy.autofix ('on' by default in the Pi extension, 'off' under --cm-autofix off / CM_AUTOFIX=off, while stateless cm hook pi CLI / evaluatePiHookInput defaults omitted policy.autofix to 'off' for backward-compatible static-deny selftests, testing 'on', 'off', and omitted default explicitly); CmPiClient and codemode-gate handlers MUST enforce a single active input key (command/cmd/CommandLine or code/script), stage and validate rewrite schema, @RO permissions, offline-net gate (uniformly covering command, cmd, and CommandLine), and PTY routing on a copy BEFORE transactionally mutating event.input and recording CodemodeExemptionTracker state (cleaning exemptions on tool_result/block and requiring inner Layer-2 bash re-gating for outer dynamic tools.bash) within warm persistent RPC p50 <= 0.25 ms, p99 <= 2.50 ms (<= 64 KiB file tier; <= 8.0 ms on 64 KiB..16 MiB file tier).",
+  statement: "PolicyController MUST enforce precedence CLI > ENV > Session History > Built-in Default ('on' in Pi extension, 'off' on stateless cm hook pi CLI) and /cm-ro persists only @RO/gate fields; CmPiClient and codemode-gate handlers MUST enforce a single active input key (command/cmd/CommandLine or code/script), validate write/edit paths even without @RO, verify RequestSnapshot + reconstructRewriteFromFixes before mutating event.input transactionally, and track CodemodeExemptionTracker state within warm persistent RPC p50 <= 0.25 ms, p99 <= 2.50 ms (<= 64 KiB file tier; <= 8.0 ms on 16 MiB bounded file-scan tier).",
   owners: ("mod.pi_client::parseWireDecision", "mod.pi_gate::applyInPlaceMutation"),
   algo: "ALGO-SH-AUTOFIX-01",
   evidence: ("EV-CODE-001", "EV-PROBE-001", "EV-PROBE-002", "EV-PROBE-009", "EV-PROBE-011"),
@@ -100,7 +100,7 @@
   formula: false,
   verify-level: "live-ipc",
   probe: "bun test tests/pi/gate/hook-autofix.test.ts",
-  probe-rev: 5,
+  probe-rev: 6,
   metrics: (hook_p50_ms_max: 0.25, hook_p99_ms_max: 2.5, large_file_hook_p99_ms_max: 8.0),
 )
 
@@ -118,7 +118,7 @@
   formula: false,
   verify-level: "live-cli",
   probe: "bun test tests/pi/gate/hook-server-fail-closed.test.ts",
-  probe-rev: 3,
+  probe-rev: 4,
   metrics: (fail_open_fault_max: 0, hook_internal_denial_pct: 100),
 )
 
@@ -136,7 +136,7 @@
   formula: false,
   verify-level: "live-ipc",
   probe: "bun test tests/pi/gate/hook-client-fail-closed.test.ts",
-  probe-rev: 3,
+  probe-rev: 4,
   metrics: (fail_open_fault_max: 0, tool_exec_on_fault_max: 0, in_process_bad_line_cleanup_ms_max: 1.0, e2e_fault_spawn_deny_ms_max: 50.0),
 )
 
@@ -162,7 +162,7 @@
   id: "REQ-TOP-001",
   goal: "GOAL-002",
   rfc: "MUST",
-  statement: "verifyTopologyAndCohesionDrift MUST enforce unified hard thresholds (Ce <= 3, per-module intra-module cohesion >= 0.60, scatter <= 2, max_file_loc <= 500), exact collapsed V_spec AST dependency equality E_collapsed(V_spec) == E_spec across all 11 declared modules (counting both value and import type / export type edges, detecting helper-mediated V_spec edges, ignoring node:* and npm packages, enforcing 0 cross-IPC edges between integrations/pi/** and src/**, and enforcing 0 direct or transitive imports from src/** or integrations/** inside pure L0 leaf module mod.verify_witness [scripts/verify/pi/rewrite-witness.ts] while allowing L6 mod.verify_oracles to call mod.shell_autofix and L7 mod.verify_replay to orchestrate both), and full-repo transitive acyclicity (Kosaraju SCC across src/, integrations/pi/codemode/, and scripts/), verified by negative threshold-boundary (Ce = 4 / cohesion = 0.58), undeclared import/import-type, and forbidden mod.verify_witness->src/** import fixtures.",
+  statement: "verifyTopologyAndCohesionDrift MUST enforce unified hard thresholds (Ce <= 3, unique-edge AST intra-module cohesion >= 0.60, parsed requirement scatter <= 2, max_file_loc <= 500), exact collapsed V_spec AST dependency equality E_collapsed(V_spec) == E_spec across all 11 declared modules (capturing static, dynamic import(), require(), import = require(), and ImportTypeNode edges, enforcing 0 cross-IPC edges between integrations/pi/** and src/**, and enforcing 0 direct or transitive imports from src/** or integrations/** inside pure L0 leaf mod.verify_witness [scripts/verify/pi/rewrite-witness.ts + witness-argv.ts] while allowing L6 mod.verify_oracles to call mod.hook_pi_eval and L7 mod.verify_replay to orchestrate both), and full-repo transitive acyclicity (Kosaraju SCC across src/, integrations/pi/codemode/, and scripts/).",
   owners: ("mod.verify_oracles::verifyTopologyAndCohesionDrift",),
   algo: "ALGO-REPLAY-VERIFY-01",
   evidence: ("EV-CODE-001", "EV-PROBE-003", "EV-PROBE-004", "EV-PROBE-005", "EV-PROBE-009", "EV-PROBE-010"),
@@ -175,7 +175,7 @@
     fv: "bun run scripts/verify/pi/fv-z3.ts scripts/verify/pi/fv/topology-dag-bounds.smt2 --expect-unsat 2",
     live: "bun test tests/core/topology-drift.test.ts",
   ),
-  probe-rev: 5,
+  probe-rev: 6,
   metrics: (min_module_cohesion: 0.60, max_module_ce: 3, max_req_scatter: 2, max_file_loc: 500, witness_src_imports_max: 0),
 )
 
@@ -183,7 +183,7 @@
   id: "REQ-VER-001",
   goal: "GOAL-002",
   rfc: "MUST",
-  statement: "scripts/verify/pi/autofix-replay.ts MUST assert git ls-files --error-unmatch succeeds on Git-tracked 20261223T053456Z-todo/scratch/frozen-baseline-manifest.json (rule rev v2-r10, sha256=f54527fa6d6939ae3a77f2bef0f14046252088db5f43ed27cd5ccda24ba63a4c) plus archived v2-r9..v2-r6 manifests, verify byteLength-pinned 65-session prefix snapshots (sha256(buf.subarray(0, s.byteLength)) == s.sha256, raw ~/.pi/agent/sessions JSONLs never committed), classify all 23,653 gated calls (gap=761, knownInvalidJsonLines=1 [sessions[50]#L4914]) strictly from pre-formatting Verdict.diagnostics full effective-error code sets (NEVER truncated formatBlockedJsonl), report BOTH Frozen HEAD 075da2a (targetPool=8,703) AND Active position-aware hygiene (targetPool=8,697) partitions with their exact :g:r callUid symmetric difference (8 head->allow, 2 safety->active, 6 mixed->pure_w203), enforce |S_verified|/53 >= 95% (>= 51/53, forbidding denominator shrinking) statically on historical calls AND verify ALL 7 S_verified conjunctions + pre-committed expected target equality via pure L0 leaf mod.verify_witness::verifyAuthorizedRewritePreservation (0 imports from src/**; Input Closed-3-Form -> Output POSIX escaped-apostrophe literal re-tokenization; '--no-heading' required) on EVERY live Layer-3 positive candidate returned by L6 mod.verify_oracles, enforce 7 mandatory fault-injection negative tests (':' drop, tampered 'baz', fake 'x61.txt', 'notes.txtMMENT' swallow, missing '--no-heading', moved '// cm-allow' / dropped outer call, AND 'all live W203 returned allowed unchanged x_prime == x' -> all 7 fail), enforce per-layer budgets (<= 3.0 s / <= 4.0 s / <= 3.0 s, total <= 10.0 s), and pass bun run check.",
+  statement: "scripts/verify/pi/autofix-replay.ts MUST assert git ls-files --error-unmatch AND pinned SHA-256 on all 6 Git-tracked manifests (v2-r11 sha256=20ef40bd... + archived v2-r10..v2-r6) plus sourceFileSha256, verify byteLength-pinned 65-session prefix snapshots, recompute all 22,892 valid bash/codemode calls strictly from pre-truncation Verdict.diagnostics via evaluatePiCallDiagnostics (verifying exact activePartitionDigest=fe63f858... and partition conservation reconciling unmodified full-commit 075da2a=8,585 vs active v2-r11=8,698 with 9 out / 122 in / 5 within-target), enforce |S_verified|/53 >= 95% (>= 51/53) with REAL bash -n/shfmt & QuickJS compile-only oracles (zero hardcoded syntaxOracleOk: true) AND verify ALL 40 live positive candidates via L0 mod.verify_witness against pre-committed expected strings, enforce 7 mandatory fault-injection negative tests (without precommittedExpected on #2 and batch callback on #7), enforce Layer-1 <= 6.0 s / Layer-2 <= 4.0 s / Layer-3 <= 3.0 s / total <= 12.0 s budgets, support --portable mode, and pass bun run check.",
   owners: ("mod.verify_witness::verifyAuthorizedRewritePreservation", "mod.verify_replay::runAutofixVerificationSuite"),
   algo: "ALGO-REPLAY-VERIFY-01",
   evidence: ("EV-CODE-001", "EV-PROBE-001", "EV-PROBE-002", "EV-PROBE-003", "EV-PROBE-004", "EV-PROBE-005", "EV-PROBE-006", "EV-PROBE-007", "EV-PROBE-008", "EV-PROBE-009", "EV-PROBE-010", "EV-PROBE-011", "EV-OSS-001", "EV-OSS-002"),
@@ -197,8 +197,8 @@
     live: "bun run scripts/verify/pi/autofix-replay.ts",
     regression: "bun run check",
   ),
-  probe-rev: 10,
-  metrics: (min_calls: 23653, frozen_head_target_pool: 8703, active_target_pool: 8697, pinned_admit_e106: 53, min_family_lift_pct: 95, s_verified_conjunctions: 7, fault_injections_rejected: 7, known_invalid_jsonl_lines: 1, total_budget_ms_max: 10000),
+  probe-rev: 11,
+  metrics: (min_calls: 23653, frozen_head_target_pool: 8585, active_target_pool: 8698, pinned_admit_e106: 53, min_family_lift_pct: 95, s_verified_conjunctions: 7, fault_injections_rejected: 7, known_invalid_jsonl_lines: 1, layer1_budget_ms_max: 6000, total_budget_ms_max: 12000),
 )
 
 #req(
@@ -215,6 +215,6 @@
   formula: false,
   verify-level: "live-pty-sandbox",
   probe: "bun test tests/core/autofix-oracles-pty.test.ts",
-  probe-rev: 2,
+  probe-rev: 3,
   metrics: (min_live_w203_pairs: 12, min_pty_grep_combos: 24, min_e106_pairs: 4, live_w203_pass_pct: 100, pty_byte_diffs_max: 0, pipe_byte_diffs_max: 0, min_negative_fixtures: 32),
 )

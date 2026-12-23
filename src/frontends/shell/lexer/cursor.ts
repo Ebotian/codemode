@@ -221,3 +221,57 @@ export function skipHeredocInsideSubst(
   }
   return { raw, inner };
 }
+
+const UTF8_ENC = new TextEncoder();
+const FATAL_UTF8_DEC = new TextDecoder("utf-8", { fatal: true });
+
+export const SINGLE_ESC_BYTES: Readonly<Record<string, number>> = {
+  a: 7,
+  b: 8,
+  e: 27,
+  E: 27,
+  f: 12,
+  n: 10,
+  r: 13,
+  t: 9,
+  v: 11,
+  "\\": 92,
+  "'": 39,
+  '"': 34,
+  "?": 63,
+};
+
+export function pushUtf8Text(bytes: number[], text: string): void {
+  for (const b of UTF8_ENC.encode(text)) bytes.push(b);
+}
+
+export function decodeAnsiCBytes(bytes: number[]): {
+  readonly value: string;
+  readonly lossy: boolean;
+} {
+  const nulIdx = bytes.indexOf(0);
+  const effective = nulIdx >= 0 ? bytes.slice(0, nulIdx) : bytes;
+  const u8 = new Uint8Array(effective);
+  try {
+    return { value: FATAL_UTF8_DEC.decode(u8), lossy: nulIdx >= 0 };
+  } catch (err) {
+    void err;
+    let fallback = "";
+    for (const b of effective) fallback += String.fromCharCode(b);
+    return { value: fallback, lossy: true };
+  }
+}
+
+export function scanHexRun(
+  c: LexCursor,
+  max: number,
+): { readonly raw: string; readonly hex: string } {
+  let raw = "";
+  let hex = "";
+  for (let k = 0; k < max && /[0-9A-Fa-f]/.test(peek(c)); k++) {
+    const d = advance(c);
+    raw += d;
+    hex += d;
+  }
+  return { raw, hex };
+}

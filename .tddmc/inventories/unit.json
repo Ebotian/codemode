@@ -85,6 +85,7 @@
         "drives live gdb session with sentinel prompt and SIGINT interrupt",
         "drives live pwndbg session and emits @REG_DELTA on step",
         "detects alternate screen TUI entry cleanly",
+        "supports open --cols and --rows CLI flags",
         "compiled standalone dist/cm-pty binary works end-to-end"
       ],
       "req": [

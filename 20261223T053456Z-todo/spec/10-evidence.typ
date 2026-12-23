@@ -138,6 +138,15 @@
 )
 
 #evidence(
+  id: "EV-PROBE-012",
+  kind: "probe",
+  goals: ("GOAL-001", "GOAL-002"),
+  source: "Consolidated Review II (findings 01..15) remediation & live v2-r11 full-075da2a recomputation + separate-stderr PTY + RequestSnapshot IPC + portability audit",
+  summary: "Closed all 15 review findings: (01-02) Codemode autofix entrypoint now always runs TS erasure while preserving R_safety/R_manual vetoes and line/col diagnostics; scanner-based findAngleListBounds (id<T,>), optional method 'foo?()', 'extends Object', and generalized trailing-assertion ASI guard ('const x = 1 as number\\n[2]') verified in QuickJS 3.6.2 (9/9). (03-05,14) Kernel-resolved symlink/'..' @RO parity, O_RDONLY|O_NOFOLLOW + fstatSync + 64 KiB streaming rg scan, explicit invalid cwd fail-closed, static W203 pre-screening (isStaticallyDeferrableW203), lexical scope-aware tools.bash, tab dispatch, grep -F -h, exact rustc --print allowlist, wrapper filtering (/bin/bash -c true), and byte-accurate ANSI-C UTF-8 decoding. (06-08) PolicyController CLI > ENV > History > Default precedence, blank-line rejection on server/client, O(1) duplicate tracking + RequestSnapshot/patch reconstruction validation, direct stdin buffering with pause/resume backpressure. (09-11,15) Recomputed unmodified full-commit 075da2a targetPool=8,585 [3,785+3,997+803] vs active v2-r11=8,698 [3,782+4,103+813] (9 out, 122 in, 5 within-target, activePartitionDigest=fe63f858...); all 53/53 historical (real bash -n/shfmt & QuickJS compile-only) and 40/40 live positive candidates pass L0 mod.verify_witness with 0 pipe & 0 separate-stderr PTY diffs, 7/7 faults rejected, and dynamic/require/ImportTypeNode AST drift + unique-edge cohesion >= 0.60 + scatter <= 2. (12-13) Replaced hardcoded host paths via scripts/verify/pi/env.ts, added CI deps, and verified 2-tier TS erasure + 64 KiB/16 MiB RPC quantiles.",
+  metrics: (frozen_head_target_pool: 8585, active_v2_r11_target_pool: 8698, head_minus_active_calls: 9, active_minus_head_calls: 122, within_target_transitions: 5, live_positives_verified: 40, fault_injections_rejected: 7, review_findings_closed: 15),
+)
+
+#evidence(
   id: "EV-OSS-001",
   kind: "oss",
   goals: ("GOAL-001",),

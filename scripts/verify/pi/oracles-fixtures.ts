@@ -1,3 +1,51 @@
+export const QUICKJS_PARITY_FIXTURES: readonly {
+  readonly code: string;
+  readonly expected: unknown;
+}[] = [
+  { code: 'class C { x: number; }\nreturn Object.hasOwn(new C(), "x");', expected: true },
+  { code: "function id<T,>(x: T): T { return x; }\nreturn id<number>(9);", expected: 9 },
+  { code: "class C { foo?(): number { return 7; } }\nreturn new C().foo();", expected: 7 },
+  {
+    code: "const a: number = 1;\nclass B extends Object {}\nreturn new B() instanceof Object ? a : 0;",
+    expected: 1,
+  },
+  { code: "const x = 1 as number\n[2].map((i) => i + x);\nreturn x;", expected: 1 },
+  {
+    code: "type Fn = () => number; const obj = { v: 42, get() { return this.v; } }; return (obj.get as Fn)();",
+    expected: 42,
+  },
+  {
+    code: "const obj: { x?: number } = { x: 1 }; return delete (obj.x as unknown) && !('x' in obj);",
+    expected: true,
+  },
+  { code: "return typeof (undeclaredQjsXYZ as unknown);", expected: "undefined" },
+  {
+    code: "'use strict'; const x: number = 1\nconst y: number[] = [x]\nreturn y[0];",
+    expected: 1,
+  },
+];
+
+export function buildExpectedGrepCombo(fl: string, target: string): string {
+  const isTwo = target.includes(" ");
+  const hasN = fl.includes("-n");
+  const hasH = fl.includes("-H");
+  const hasLowerH = fl.includes("-h");
+  const hasQ = fl.includes("-q");
+  const hasL = fl.includes("-l");
+  const parts = ["rg", "--no-config", "--encoding=none", "--color=never", "--no-heading"];
+  if (isTwo) parts.push("-j1");
+  if (!hasQ && !hasL) {
+    parts.push(hasN ? "-n" : "-N");
+    const wantHeader = hasH ? true : hasLowerH ? false : isTwo;
+    parts.push(wantHeader ? "-H" : "-I");
+  }
+  for (const tok of fl.split(/\s+/)) {
+    if (tok !== "-n" && tok !== "-H" && tok !== "-h") parts.push(tok);
+  }
+  parts.push("--", "foo", target);
+  return parts.join(" ");
+}
+
 export const LIVE_W203_POSITIVE_PAIRS: readonly {
   readonly cmd: string;
   readonly expected: string;
@@ -69,6 +117,7 @@ export const LIVE_E106_CASES: readonly { readonly cmd: string; readonly wantExit
 export const LIVE_NEGATIVE_FIXTURES: readonly {
   readonly cmd: string;
   readonly env?: Record<string, string>;
+  readonly expectCode?: string;
 }[] = [
   { cmd: "sed -i s/foo/bar/g no\\\ntes.txt # KEEP-THIS-COMMENT" },
   { cmd: "sed -i s/foo/bar/g $'\\x61.txt'" },
@@ -76,10 +125,12 @@ export const LIVE_NEGATIVE_FIXTURES: readonly {
   { cmd: "sed -i s/foo/bar/g {a,b}.txt" },
   { cmd: "sed -i s/foo/bar/g ~/notes.txt" },
   { cmd: "sed -i s/foo/bar/g link.txt" },
-  { cmd: "sed -i s/foo/bar/g ro/secret.txt" },
-  { cmd: "sd -F -- foo bar ro/secret.txt" },
-  { cmd: "sd -F -- foo bar notes.txt ro/secret.txt" },
-  { cmd: "sed -i s/foo/bar/g notes.txt ro/secret.txt" },
+  { cmd: "sed -i s/foo/bar/g jump/../a.txt" },
+  { cmd: "grep -F -q -x foo jump/../a.txt" },
+  { cmd: "sed -i s/foo/bar/g ro/secret.txt", expectCode: "E302" },
+  { cmd: "sd -F -- foo bar ro/secret.txt", expectCode: "E302" },
+  { cmd: "sd -F -- foo bar notes.txt ro/secret.txt", expectCode: "E302" },
+  { cmd: "sed -i s/foo/bar/g notes.txt ro/secret.txt", expectCode: "E302" },
   { cmd: "sed -n -i s/foo/bar/g notes.txt" },
   { cmd: "sed -i.bak s/foo/bar/g notes.txt" },
   { cmd: "sed -i s/f.o/bar/g notes.txt" },
@@ -96,10 +147,11 @@ export const LIVE_NEGATIVE_FIXTURES: readonly {
   { cmd: "grep -F -i foo a.txt", env: { LC_ALL: "tr-TR.utf8@euro" } },
   { cmd: "grep -F -i foo a.txt", env: { LC_ALL: "", LC_CTYPE: "tr_TR.UTF-8" } },
   { cmd: "grep -F -i foo a.txt", env: { LANG: "en_US.ISO-8859-9" } },
-  { cmd: "sleep 1 | head -1" },
-  { cmd: "rm -rf / | head -1" },
-  { cmd: "tddmathcheck approve | tail -1" },
-  { cmd: "# cm-next\ng++ a.cpp | head" },
-  { cmd: "g++ a.cpp | head", env: { SHELLOPTS: "pipefail" } },
-  { cmd: "rg foo a.ts" },
+  { cmd: "sleep 1 | head -1", expectCode: "E101" },
+  { cmd: "rm -rf / | head -1", expectCode: "E103" },
+  { cmd: "tddmathcheck approve | tail -1", expectCode: "E303" },
+  { cmd: "# cm-next\ng++ a.cpp | head", expectCode: "E106" },
+  { cmd: "g++ a.cpp | head", env: { SHELLOPTS: "pipefail" }, expectCode: "E106" },
+  { cmd: "node missing.js | /bin/bash -c true | tail -1", expectCode: "E106" },
+  { cmd: "rg foo a.ts", expectCode: "W204" },
 ];

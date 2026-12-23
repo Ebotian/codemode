@@ -2,24 +2,29 @@
 (set-logic QF_LIA)
 
 ; q1_utf16_length_and_terminator_identity:
-; Blanking any disjoint span [a, b) inside [0, N) replaces each non-T4 code unit
-; with ' ' (0x20) or a single inter-element ';' (0x3B), preserving exact length N
-; and T4 terminator predicate at every index i.
+; Derive output character code cu_out directly from blanking rule:
+; inside [a, b) and non-T4, emit ASCII ' ' (32) or ';' (59); otherwise preserve cu_in.
+; Prove length N is preserved and is_t4(cu_out) == is_t4(cu_in) for every index i in [0, N).
+(define-fun is_t4 ((c Int)) Bool (or (= c 10) (= c 13) (= c 8232) (= c 8233)))
 (declare-const N Int)
 (declare-const a Int)
 (declare-const b Int)
 (declare-const i Int)
-(declare-const is_t4_in Bool)
-(declare-const is_t4_out Bool)
+(declare-const cu_in Int)
+(declare-const cu_out Int)
+(declare-const emit_semi Bool)
 (declare-const out_len Int)
 (push)
 (assert (>= N 0))
 (assert (and (<= 0 a) (<= a b) (<= b N)))
 (assert (and (<= 0 i) (< i N)))
+(assert (and (>= cu_in 0) (<= cu_in 65535)))
 (assert (= out_len (+ a (- b a) (- N b))))
-; Replacement rule: if in [a,b) and not T4, emit ASCII space or ';' (neither is T4)
-(assert (= is_t4_out (ite (and (<= a i) (< i b)) is_t4_in is_t4_in)))
-(assert (or (not (= out_len N)) (not (= is_t4_out is_t4_in))))
+(assert (= cu_out
+  (ite (and (<= a i) (< i b) (not (is_t4 cu_in)))
+       (ite emit_semi 59 32)
+       cu_in)))
+(assert (or (not (= out_len N)) (not (= (is_t4 cu_out) (is_t4 cu_in)))))
 (check-sat)
 (pop)
 

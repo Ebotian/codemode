@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { TddMathcheckMode } from "./config.ts";
 
@@ -261,13 +261,47 @@ function hasPathSegment(posixPath: string, segment: string): boolean {
   return posixPath.split("/").includes(segment);
 }
 
-export function checkWriteBoundary(
-  targetPath: string,
-  cwd: string,
+function joinRawOsPath(cwd: string, target: string): string {
+  if (path.isAbsolute(target)) return target;
+  const trimmed = cwd.replace(/\/+$/, "");
+  return `${trimmed.length > 0 ? trimmed : "/"}/${target}`;
+}
+
+export function resolveKernelTargetPath(cwd: string, targetPath: string): string | null {
+  const rawOs = joinRawOsPath(cwd, targetPath);
+  const parts: string[] = [];
+  let probe = rawOs;
+  // Walk backwards peeling raw path segments until an existing prefix can be realpath'd by the OS
+  for (let depth = 0; depth < 64; depth++) {
+    try {
+      const real = realpathSync.native(probe);
+      return parts.length === 0 ? real : path.resolve(real, ...parts.reverse());
+    } catch (err) {
+      void err;
+    }
+    const stripped = probe.replace(/\/+$/, "");
+    if (stripped.length === 0 || stripped === "/") return null;
+    const slash = stripped.lastIndexOf("/");
+    if (slash < 0) return null;
+    const tail = stripped.slice(slash + 1);
+    if (tail === "..") {
+      // Cannot lexically discard '..' without first resolving the preceding symlinked dir
+      return null;
+    }
+    if (tail.length > 0 && tail !== ".") {
+      parts.push(tail);
+    }
+    probe = slash === 0 ? "/" : stripped.slice(0, slash);
+  }
+  return null;
+}
+
+function checkSingleAbsBoundary(
+  absTarget: string,
+  rootDir: string,
   boundary: BoundaryContext,
 ): BoundaryHit | null {
-  const absTarget = path.resolve(cwd, targetPath);
-  const relToRoot = relativePosix(boundary.rootDir, absTarget);
+  const relToRoot = relativePosix(rootDir, absTarget);
   const baseCheckPath = relToRoot ?? toPosix(absTarget);
 
   if (boundary.permissiveRw !== true) {
@@ -366,6 +400,33 @@ export function checkWriteBoundary(
     }
   }
 
+  return null;
+}
+
+export function checkWriteBoundary(
+  targetPath: string,
+  cwd: string,
+  boundary: BoundaryContext,
+): BoundaryHit | null {
+  const lexicalAbs = path.resolve(cwd, targetPath);
+  const lexicalHit = checkSingleAbsBoundary(lexicalAbs, boundary.rootDir, boundary);
+  if (lexicalHit !== null) return lexicalHit;
+
+  const kernelAbs = resolveKernelTargetPath(cwd, targetPath);
+  if (kernelAbs !== null && kernelAbs !== lexicalAbs) {
+    let realRoot = boundary.rootDir;
+    try {
+      realRoot = realpathSync.native(boundary.rootDir);
+    } catch (err) {
+      void err;
+    }
+    const kernelHit = checkSingleAbsBoundary(kernelAbs, realRoot, boundary);
+    if (kernelHit !== null) return kernelHit;
+    if (realRoot !== boundary.rootDir) {
+      const mixedHit = checkSingleAbsBoundary(kernelAbs, boundary.rootDir, boundary);
+      if (mixedHit !== null) return mixedHit;
+    }
+  }
   return null;
 }
 

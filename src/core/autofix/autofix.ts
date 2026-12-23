@@ -1,11 +1,18 @@
 import ts from "typescript";
 import { eraseCodemodeTypes } from "../../frontends/ts/erasable.ts";
+import { isHostToolsReference } from "../../frontends/ts/helpers.ts";
 import type { BoundaryContext } from "../boundary.ts";
 import type { DiagnosticCode } from "../codes.ts";
 import type { ToolAvailabilityOverride } from "../config/tool-probe.ts";
 import type { CmConfig } from "../config.ts";
+import type { Diagnostic, Verdict } from "../diagnostics/diagnostic.ts";
 import { evaluateCodemode, evaluateCommand } from "../engine.ts";
-import { checkAdmissibleW203, checkSinglePipelineE106Scope } from "./admission.ts";
+import { extractCodemodeAllowCodes } from "../pragma/codemode.ts";
+import {
+  checkAdmissibleW203,
+  checkSinglePipelineE106Scope,
+  isStaticallyDeferrableW203,
+} from "./admission.ts";
 import { tokenizePosixOutputLiteral } from "./admission-lex.ts";
 
 export const R_SAFETY: ReadonlySet<DiagnosticCode> = new Set([
@@ -42,6 +49,7 @@ export interface AppliedFixRecord {
 
 export interface AutofixShellOptions {
   readonly cwd: string;
+  readonly cwdUncertain?: boolean;
   readonly boundary?: BoundaryContext;
   readonly hookConfig: CmConfig;
   readonly availableTools?: ToolAvailabilityOverride;
@@ -55,6 +63,7 @@ export interface AutofixResult {
   readonly rewritten: string;
   readonly fixes: readonly AppliedFixRecord[];
   readonly deferredW203: boolean;
+  readonly diagnostics?: readonly Diagnostic[];
   readonly reason?: string;
 }
 
@@ -149,6 +158,7 @@ export function collectDisjointShellPatches(
   }
   const w203 = checkAdmissibleW203(command, {
     cwd: opts.cwd,
+    ...(opts.cwdUncertain === true ? { cwdUncertain: true } : {}),
     ...(opts.env !== undefined ? { env: opts.env } : {}),
   });
   if (
@@ -186,6 +196,7 @@ export function autofixShellCommand(
   command: string,
   opts: AutofixShellOptions,
   _depth = 0,
+  initialVerdict?: Verdict,
 ): AutofixResult {
   const evalInput = (cmd: string) =>
     evaluateCommand(
@@ -198,7 +209,7 @@ export function autofixShellCommand(
       opts.hookConfig,
     );
 
-  const v0 = evalInput(command);
+  const v0 = initialVerdict ?? evalInput(command);
   if (v0.ok) {
     return { ok: true, changed: false, rewritten: command, fixes: [], deferredW203: false };
   }
@@ -253,10 +264,18 @@ export function autofixShellCommand(
   return { ok: true, changed: rewritten !== command, rewritten, fixes, deferredW203: false };
 }
 
+const BASH_PROP_KEYS = new Set(["command", "cmd", "CommandLine"]);
+
 function collectStaticToolsBashPatches(
   code: string,
   opts: AutofixShellOptions,
-): { readonly ok: boolean; readonly patches: readonly TextPatch[]; readonly reason?: string } {
+): {
+  readonly ok: boolean;
+  readonly patches: readonly TextPatch[];
+  readonly deferredLines: ReadonlySet<number>;
+  readonly diagnostics?: readonly Diagnostic[];
+  readonly reason?: string;
+} {
   const sf = ts.createSourceFile(
     "codemode.js",
     code,
@@ -265,36 +284,29 @@ function collectStaticToolsBashPatches(
     ts.ScriptKind.JS,
   );
   const patches: TextPatch[] = [];
+  const deferredLines = new Set<number>();
+  const outerAllow = new Set<string>(
+    extractCodemodeAllowCodes(code, opts.hookConfig.toolPriority.hookGate !== "strict"),
+  );
   let failReason: string | undefined;
+  let failDiags: readonly Diagnostic[] | undefined;
 
   const visit = (node: ts.Node): void => {
     if (failReason !== undefined) return;
     if (
       ts.isCallExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === "tools" &&
       node.expression.name.text === "bash" &&
+      isHostToolsReference(sf, node.expression.expression) &&
       node.arguments.length >= 1
     ) {
       const arg0 = node.arguments[0];
       if (arg0 !== undefined && ts.isObjectLiteralExpression(arg0)) {
         for (const prop of arg0.properties) {
-          if (
-            !ts.isPropertyAssignment(prop) ||
-            !(
-              (ts.isIdentifier(prop.name) &&
-                (prop.name.text === "command" ||
-                  prop.name.text === "cmd" ||
-                  prop.name.text === "CommandLine")) ||
-              (ts.isStringLiteral(prop.name) &&
-                (prop.name.text === "command" ||
-                  prop.name.text === "cmd" ||
-                  prop.name.text === "CommandLine"))
-            )
-          ) {
-            continue;
-          }
+          if (!ts.isPropertyAssignment(prop)) continue;
+          const pName =
+            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : "";
+          if (!BASH_PROP_KEYS.has(pName)) continue;
           const init = prop.initializer;
           if (!ts.isStringLiteral(init) && !ts.isNoSubstitutionTemplateLiteral(init)) continue;
           const cmd = init.text;
@@ -310,16 +322,17 @@ function collectStaticToolsBashPatches(
           if (v.ok) continue;
           const codes = new Set<DiagnosticCode>(v.diagnostics.map((d) => d.code));
           for (const c of codes) {
-            if (R_SAFETY.has(c) || R_MANUAL.has(c)) {
+            if (R_SAFETY.has(c) || (R_MANUAL.has(c) && !outerAllow.has(c))) {
               failReason = `codemode tools.bash blocked by ${c}`;
+              failDiags = v.diagnostics;
               return;
             }
           }
-          // Layer-1 codemode defers ALL file-state-dependent W203 to execution-time Layer-2 bash
           if (codes.has("E106")) {
             const e106 = checkSinglePipelineE106Scope(cmd, opts.env);
             if (!e106.admissible || e106.replacement === undefined) {
               failReason = e106.reason ?? "codemode E106 inadmissible";
+              failDiags = v.diagnostics;
               return;
             }
             const rawStart = init.getStart(sf) + 1;
@@ -330,6 +343,14 @@ function collectStaticToolsBashPatches(
               replacement: `set -o pipefail; ${code.slice(rawStart, rawEnd)}`,
               code: "E106",
             });
+          } else if (codes.has("W203") && !outerAllow.has("W203")) {
+            // Only defer file-state-dependent W203 candidates; reject static exclusions immediately
+            if (!isStaticallyDeferrableW203(cmd, opts.env)) {
+              failReason = "static W203 command inside tools.bash is inadmissible";
+              failDiags = v.diagnostics;
+              return;
+            }
+            deferredLines.add(sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1);
           }
         }
       }
@@ -338,14 +359,23 @@ function collectStaticToolsBashPatches(
   };
 
   visit(sf);
-  if (failReason !== undefined) return { ok: false, patches: [], reason: failReason };
-  return { ok: true, patches };
+  if (failReason !== undefined) {
+    return {
+      ok: false,
+      patches: [],
+      deferredLines,
+      ...(failDiags !== undefined ? { diagnostics: failDiags } : {}),
+      reason: failReason,
+    };
+  }
+  return { ok: true, patches, deferredLines };
 }
 
 export function autofixCodemodeScript(
   code: string,
   opts: AutofixShellOptions,
   hasRoConstraint = false,
+  initialVerdict?: Verdict,
 ): AutofixResult {
   const evalCode = (src: string) =>
     evaluateCodemode(
@@ -361,7 +391,7 @@ export function autofixCodemodeScript(
       opts.hookConfig,
     );
 
-  const v0 = evalCode(code);
+  const v0 = initialVerdict ?? evalCode(code);
   const v0Codes = new Set<DiagnosticCode>(v0.diagnostics.map((d) => d.code));
   for (const c of v0Codes) {
     if (R_SAFETY.has(c)) {
@@ -371,6 +401,7 @@ export function autofixCodemodeScript(
         rewritten: code,
         fixes: [],
         deferredW203: false,
+        diagnostics: v0.diagnostics,
         reason: `codemode blocked by safety redline ${c}`,
       };
     }
@@ -381,6 +412,7 @@ export function autofixCodemodeScript(
         rewritten: code,
         fixes: [],
         deferredW203: false,
+        diagnostics: v0.diagnostics,
         reason: `codemode blocked by manual rule ${c}`,
       };
     }
@@ -398,6 +430,7 @@ export function autofixCodemodeScript(
       rewritten: code,
       fixes: [],
       deferredW203: false,
+      diagnostics: erased.diagnostics,
       reason: erased.diagnostics[0]?.message ?? "TS erasure rejected",
     };
   }
@@ -412,7 +445,7 @@ export function autofixCodemodeScript(
     cur = erased.code;
   }
 
-  // Step 2: Static E106 prefixing on tools.bash literals; defer all file-state W203 to Layer-2 bash
+  // Step 2: Static E106 prefixing on confirmed host tools.bash literals; defer admissible W203 only
   const staticCollected = collectStaticToolsBashPatches(cur, opts);
   if (!staticCollected.ok) {
     return {
@@ -421,6 +454,9 @@ export function autofixCodemodeScript(
       rewritten: code,
       fixes: [],
       deferredW203: false,
+      ...(staticCollected.diagnostics !== undefined
+        ? { diagnostics: staticCollected.diagnostics }
+        : {}),
       reason: staticCollected.reason ?? "codemode static patch rejected",
     };
   }
@@ -438,16 +474,21 @@ export function autofixCodemodeScript(
   }
 
   const v1 = evalCode(cur);
-  const residualNonW203 = v1.diagnostics.filter((d) => d.code !== "W203");
-  const deferredW203 = v1.diagnostics.some((d) => d.code === "W203");
-  if (residualNonW203.length > 0) {
+  const residualBlocking = v1.diagnostics.filter(
+    (d) => !(d.code === "W203" && staticCollected.deferredLines.has(d.span.startLine)),
+  );
+  const deferredW203 = v1.diagnostics.some(
+    (d) => d.code === "W203" && staticCollected.deferredLines.has(d.span.startLine),
+  );
+  if (residualBlocking.length > 0) {
     return {
       ok: false,
       changed: false,
       rewritten: code,
       fixes: [],
       deferredW203: false,
-      reason: `residual diagnostics in codemode: ${[...new Set(residualNonW203.map((d) => d.code))].join(",")}`,
+      diagnostics: residualBlocking,
+      reason: `residual diagnostics in codemode: ${[...new Set(residualBlocking.map((d) => d.code))].join(",")}`,
     };
   }
   return { ok: true, changed: cur !== code, rewritten: cur, fixes, deferredW203 };

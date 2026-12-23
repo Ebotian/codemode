@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { resolveTmpBase } from "../../../scripts/verify/pi/env.ts";
 import { evaluatePiHookInputAsync } from "../../../src/cli/hooks/pi/evaluate.ts";
 
 const DIST_CM = path.resolve(import.meta.dir, "../../../dist/cm");
-const SCRATCH = "/home/ebt/.cache/agy-tmp";
+const SCRATCH = resolveTmpBase();
 
 function runSingleShot(raw: string): Record<string, unknown> {
   const proc = Bun.spawnSync([DIST_CM, "hook", "pi"], {
@@ -121,5 +122,11 @@ describe("REQ-HOOK-002: single-shot & --serve fail-closed HOOK_INTERNAL parity",
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("blank line on --serve returns fail-closed HOOK_INTERNAL line", () => {
+    const [blankRes] = runServeBatch([""]);
+    expect(blankRes?.decision).toBe("deny");
+    expect(String(blankRes?.reason)).toContain("HOOK_INTERNAL");
   });
 });

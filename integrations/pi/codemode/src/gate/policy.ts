@@ -13,14 +13,22 @@ export interface MutablePolicyState {
   availableTools: string[] | undefined;
 }
 
-function parseAutofix(rawFlag: unknown, rawEnv: string | undefined): "on" | "off" {
+function readExplicitAutofixValue(
+  rawFlag: unknown,
+  rawEnv: string | undefined,
+): "on" | "off" | undefined {
   const chosen =
     typeof rawFlag === "string" && rawFlag.trim().length > 0
       ? rawFlag.trim().toLowerCase()
       : typeof rawEnv === "string" && rawEnv.trim().length > 0
         ? rawEnv.trim().toLowerCase()
-        : "on";
+        : undefined;
+  if (chosen === undefined) return undefined;
   return chosen === "off" || chosen === "0" || chosen === "false" ? "off" : "on";
+}
+
+function parseAutofix(rawFlag: unknown, rawEnv: string | undefined): "on" | "off" {
+  return readExplicitAutofixValue(rawFlag, rawEnv) ?? "on";
 }
 
 function parseGlobsFlag(raw: string | boolean | undefined): string[] {
@@ -83,7 +91,8 @@ export class PolicyController {
   }
 
   public restoreFromBranch(ctx: ExtensionContext): void {
-    this.policy = this.readBasePolicy();
+    const base = this.readBasePolicy();
+    this.policy = base;
     for (const entry of ctx.sessionManager.getBranch()) {
       if (entry.type !== "custom" || entry.customType !== POLICY_ENTRY_TYPE) continue;
       const data = entry.data as Partial<MutablePolicyState> | undefined;
@@ -113,6 +122,34 @@ export class PolicyController {
           (x): x is string => typeof x === "string" && x.trim().length > 0,
         );
       }
+    }
+    // Enforce strict precedence: CLI > ENV > Session History > Built-in Default
+    const explicitAutofix = readExplicitAutofixValue(
+      this.pi.getFlag("cm-autofix"),
+      process.env.CM_AUTOFIX,
+    );
+    if (explicitAutofix !== undefined) {
+      this.policy.autofix = explicitAutofix;
+    }
+    const explicitTools = parseAvailableTools(
+      this.pi.getFlag("cm-available-tools"),
+      process.env.CM_AVAILABLE_TOOLS,
+    );
+    if (explicitTools !== undefined) {
+      this.policy.availableTools = explicitTools;
+    }
+    if (parseGlobsFlag(this.pi.getFlag("cm-ro")).length > 0) {
+      this.policy.readonlyGlobs = base.readonlyGlobs;
+    }
+    if (this.pi.getFlag("cm-ro-tddmc") === true) {
+      this.policy.tddmathcheck = "auto";
+    }
+    const rawRoExec = this.pi.getFlag("cm-ro-exec");
+    if (typeof rawRoExec === "string" && rawRoExec.trim().length > 0) {
+      this.policy.readonlyExec = rawRoExec.trim();
+    }
+    if (this.pi.getFlag("cm-forbid-shell") === true) {
+      this.policy.forbidShell = true;
     }
   }
 
@@ -178,7 +215,13 @@ export class PolicyController {
         }
 
         if (mutated) {
-          this.pi.appendEntry(POLICY_ENTRY_TYPE, { ...this.policy });
+          // Persist only the @RO and gate fields managed by /cm-ro, never unrelated autofix overrides
+          this.pi.appendEntry(POLICY_ENTRY_TYPE, {
+            readonlyGlobs: this.policy.readonlyGlobs,
+            tddmathcheck: this.policy.tddmathcheck,
+            readonlyExec: this.policy.readonlyExec,
+            toolGate: this.policy.toolGate,
+          });
         }
         if (ctx.hasUI) {
           ctx.ui.notify(JSON.stringify({ kind: "cm-policy", ...this.toHookPolicy() }), "info");

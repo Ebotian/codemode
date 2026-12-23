@@ -6,6 +6,8 @@ import {
   type CollectSpansResult,
   containsLineTerminator,
   type ErasableSpan,
+  findAngleListBounds,
+  findTailOwner,
   getParseDiagnostics,
   hasAbstractModifier,
   hasDeclareModifier,
@@ -93,18 +95,24 @@ export function collectSpansFromSourceFile(
   };
 
   const eraseAngleList = (
+    ownerStart: number,
     nodes: ts.NodeArray<ts.TypeNode> | ts.NodeArray<ts.TypeParameterDeclaration>,
-  ): void => {
-    const first = nodes[0];
-    const last = nodes[nodes.length - 1];
-    if (first === undefined || last === undefined) return;
-    let open = first.getStart(sf) - 1;
-    while (open >= 0 && /\s/.test(sourceW[open] ?? "")) open--;
-    let close = last.getEnd();
-    while (close < sourceW.length && /\s/.test(sourceW[close] ?? "")) close++;
-    if (sourceW[open] === "<" && sourceW[close] === ">") {
-      pushSpan(open, close + 1, "inline");
+  ): boolean => {
+    const bounds = findAngleListBounds(sourceW, sf, ownerStart, nodes);
+    if (bounds === null) {
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      reject(
+        "E403",
+        first?.getStart(sf) ?? ownerStart,
+        last?.getEnd() ?? ownerStart + 1,
+        "could not locate enclosing '<...>' bounds for type list",
+        "simplify generic type syntax",
+      );
+      return false;
     }
+    pushSpan(bounds.open, bounds.closeEnd, "inline");
+    return true;
   };
 
   const visit = (node: ts.Node): void => {
@@ -276,24 +284,54 @@ export function collectSpansFromSourceFile(
       if (node.type !== undefined) {
         const anchor =
           node.exclamationToken?.getEnd() ?? node.questionToken?.getEnd() ?? node.name.getEnd();
-        eraseTypeAnnotation(node, node.type, anchor);
+        const colonPos = sourceW.indexOf(":", anchor);
+        const start =
+          colonPos >= anchor && colonPos < node.type.getStart(sf)
+            ? colonPos
+            : node.type.getStart(sf);
+        const tail = node.initializer === undefined ? findTailOwner(node.type) : {};
+        pushSpan(
+          start,
+          node.type.getEnd(),
+          tail.ownerStatement !== undefined ? "trailing-assertion" : "inline",
+          tail.ownerStatement,
+          tail.ownerList,
+        );
       }
+    }
+    if (ts.isMethodDeclaration(node) && node.questionToken !== undefined) {
+      pushSpan(node.questionToken.getStart(sf), node.questionToken.getEnd(), "inline");
     }
     if (ts.isVariableDeclaration(node)) {
       if (node.exclamationToken !== undefined) {
         pushSpan(node.exclamationToken.getStart(sf), node.exclamationToken.getEnd(), "inline");
       }
       if (node.type !== undefined) {
-        eraseTypeAnnotation(node, node.type, node.exclamationToken?.getEnd() ?? node.name.getEnd());
+        const anchor = node.exclamationToken?.getEnd() ?? node.name.getEnd();
+        const colonPos = sourceW.indexOf(":", anchor);
+        const start =
+          colonPos >= anchor && colonPos < node.type.getStart(sf)
+            ? colonPos
+            : node.type.getStart(sf);
+        const tail = node.initializer === undefined ? findTailOwner(node.type) : {};
+        pushSpan(
+          start,
+          node.type.getEnd(),
+          tail.ownerStatement !== undefined ? "trailing-assertion" : "inline",
+          tail.ownerStatement,
+          tail.ownerList,
+        );
       }
     }
     if (ts.isArrowFunction(node)) {
       if (node.typeParameters !== undefined && node.typeParameters.length > 0) {
         const isAsync = ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword);
-        const tpEnd = node.typeParameters[node.typeParameters.length - 1]?.getEnd() ?? 0;
-        let closePos = tpEnd;
-        while (closePos < sourceW.length && /\s/.test(sourceW[closePos] ?? "")) closePos++;
-        const afterTp = sourceW[closePos] === ">" ? closePos + 1 : tpEnd;
+        const bounds = findAngleListBounds(sourceW, sf, node.getStart(sf), node.typeParameters);
+        if (bounds === null) {
+          eraseAngleList(node.getStart(sf), node.typeParameters);
+          return;
+        }
+        const afterTp = bounds.closeEnd;
         if (isAsync) {
           let p = afterTp;
           while (p < sourceW.length && (sourceW[p] === " " || sourceW[p] === "\t")) p++;
@@ -308,7 +346,7 @@ export function collectSpansFromSourceFile(
             return;
           }
         }
-        eraseAngleList(node.typeParameters);
+        pushSpan(bounds.open, bounds.closeEnd, "inline");
       }
       if (node.type !== undefined) {
         const arrowStart = node.equalsGreaterThanToken.getStart(sf);
@@ -355,7 +393,7 @@ export function collectSpansFromSourceFile(
       node.typeParameters !== undefined &&
       node.typeParameters.length > 0
     ) {
-      eraseAngleList(node.typeParameters);
+      if (!eraseAngleList(node.getStart(sf), node.typeParameters)) return;
     }
     if (ts.isHeritageClause(node) && node.token === ts.SyntaxKind.ImplementsKeyword) {
       pushSpan(node.getStart(sf), node.getEnd(), "inline");
@@ -369,7 +407,10 @@ export function collectSpansFromSourceFile(
       node.typeArguments !== undefined &&
       node.typeArguments.length > 0
     ) {
-      eraseAngleList(node.typeArguments);
+      const anchorEnd = ts.isTaggedTemplateExpression(node)
+        ? node.tag.getEnd()
+        : node.expression.getEnd();
+      if (!eraseAngleList(anchorEnd, node.typeArguments)) return;
     }
     if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node)) {
       if (isPrecedenceFlippingAssertion(node)) {
@@ -394,7 +435,14 @@ export function collectSpansFromSourceFile(
           return;
         }
       }
-      pushSpan(node.expression.getEnd(), node.getEnd(), "trailing-assertion", node);
+      const tail = findTailOwner(node);
+      pushSpan(
+        node.expression.getEnd(),
+        node.getEnd(),
+        "trailing-assertion",
+        tail.ownerStatement,
+        tail.ownerList,
+      );
     }
     ts.forEachChild(node, visit);
   };

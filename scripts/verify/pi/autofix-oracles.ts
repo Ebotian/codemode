@@ -1,18 +1,17 @@
 // L6 mod.verify_oracles — exact collapsed V_spec deps:
-//   mod.ts_erasable, mod.shell_autofix, mod.pi_gate (Ce = 3)
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+//   mod.ts_erasable, mod.hook_pi_eval, mod.pi_gate (Ce = 3)
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import { applyInPlaceMutation } from "../../../integrations/pi/codemode/src/gate/handlers.ts";
-import { buildHookCommandConfig } from "../../../src/cli/hooks/common.ts";
-import { autofixCodemodeScript, autofixShellCommand } from "../../../src/core/autofix/autofix.ts";
+import {
+  evaluateParsedPiPayload,
+  type PiHookDecision,
+} from "../../../src/cli/hooks/pi/evaluate.ts";
 import { buildBoundaryContext } from "../../../src/core/boundary.ts";
-import { createSetToolAvailability } from "../../../src/core/config/tool-probe.ts";
-import { DEFAULT_CONFIG } from "../../../src/core/config.ts";
-import { eraseCodemodeTypes } from "../../../src/frontends/ts/erasable.ts";
+import { resolveTmpBase, resolveToolBinary } from "./env.ts";
 import { runTopologyDriftCheck, type TopologyDriftReport } from "./oracles-drift.ts";
 import {
+  buildExpectedGrepCombo,
   GREP_COMBO_FLAGS,
   LIVE_E106_CASES,
   LIVE_NEGATIVE_FIXTURES,
@@ -30,14 +29,15 @@ import {
   snapshotSandboxTreeImpl,
   verifyBashRawArgvOracleImpl,
 } from "./oracles-pty.ts";
+import { verifyQuickJsCompileOnlyImpl, verifyQuickJsErasableOracleImpl } from "./oracles-qjs.ts";
 
 export type { SandboxTreeEntry, TopologyDriftReport };
 
-const QJS_ENTRY = path.join(os.homedir(), ".pi/agent/npm/node_modules/quickjs-wasi/dist/index.js");
-const QJS_WASM = path.join(os.homedir(), ".pi/agent/npm/node_modules/quickjs-wasi/quickjs.wasm");
-const SCRATCH_BASE = path.join(os.homedir(), ".cache", "agy-tmp");
-const HOOK_CFG = buildHookCommandConfig(DEFAULT_CONFIG);
-const TOOLS = createSetToolAvailability(["rg", "sd", "fd", "ast-grep"]);
+const SCRATCH_BASE = resolveTmpBase();
+const SHFMT_BIN = resolveToolBinary("shfmt", "CM_SHFMT_BIN", "/usr/bin/shfmt");
+const BASH_BIN = resolveToolBinary("bash", "CM_BASH_BIN", "/bin/bash");
+const POLICY_OFF = { autofix: "off" as const, availableTools: ["rg", "sd", "fd", "ast-grep"] };
+const POLICY_ON = { autofix: "on" as const, availableTools: ["rg", "sd", "fd", "ast-grep"] };
 
 export interface LivePositiveCandidateTuple {
   readonly name: string;
@@ -56,6 +56,7 @@ export interface LivePositiveCandidateTuple {
   readonly offBeforeCodes: readonly string[];
   readonly onAllowed: boolean;
   readonly offAfterAllowed: boolean;
+  readonly secondPassAllowed: boolean;
   readonly secondPassOutput: string;
   readonly syntaxOracleOk: boolean;
 }
@@ -86,6 +87,37 @@ export function verifyBashRawArgvOracle(
   return verifyBashRawArgvOracleImpl(rawFixtureCmd, expectedArgv);
 }
 
+function extractCodes(decision: PiHookDecision): string[] {
+  if (decision.decision !== "deny") return [];
+  const out: string[] = [];
+  for (const line of decision.reason.split("\n")) {
+    if (line.trim().length === 0) continue;
+    try {
+      const obj = JSON.parse(line) as { code?: unknown };
+      if (typeof obj.code === "string" && !out.includes(obj.code)) out.push(obj.code);
+    } catch (err) {
+      void err;
+    }
+  }
+  return out;
+}
+
+function evalHookCmd(
+  cwd: string,
+  cmd: string,
+  policy: typeof POLICY_OFF | typeof POLICY_ON,
+): PiHookDecision {
+  return evaluateParsedPiPayload({ cwd, toolName: "bash", input: { command: cmd }, policy });
+}
+
+export async function verifyQuickJsCompileOnly(scripts: readonly string[]): Promise<{
+  readonly ok: boolean;
+  readonly results: readonly boolean[];
+  readonly errors: readonly string[];
+}> {
+  return verifyQuickJsCompileOnlyImpl(scripts);
+}
+
 export async function verifyQuickJsErasableOracle(): Promise<{
   readonly ok: boolean;
   readonly fixtures: number;
@@ -93,117 +125,101 @@ export async function verifyQuickJsErasableOracle(): Promise<{
   readonly p99Ms: number;
   readonly errors: readonly string[];
 }> {
-  const errors: string[] = [];
-  if (!checkBinaryExists(QJS_WASM)) {
-    return { ok: false, fixtures: 0, p50Ms: 0, p99Ms: 0, errors: ["missing quickjs.wasm"] };
-  }
-  const mod = (await import(QJS_ENTRY)) as {
-    QuickJS: {
-      create: (opts: { wasm: Uint8Array }) => Promise<{
-        evalCode: (c: string) => { dispose: () => void };
-        resolvePromise: (h: unknown) => Promise<{
-          value?: { dispose: () => void };
-          error?: { dispose: () => void };
-        }>;
-        dump: (h: unknown) => unknown;
-        dispose: () => void;
-      }>;
-    };
-  };
-  const vm = await mod.QuickJS.create({ wasm: readFileSync(QJS_WASM) });
-  const fixtures: readonly { code: string; expected: unknown }[] = [
-    { code: 'class C { x: number; }\nreturn Object.hasOwn(new C(), "x");', expected: true },
-    {
-      code: "type Fn = () => number; const obj = { v: 42, get() { return this.v; } }; return (obj.get as Fn)();",
-      expected: 42,
-    },
-    {
-      code: "const obj: { x?: number } = { x: 1 }; return delete (obj.x as unknown) && !('x' in obj);",
-      expected: true,
-    },
-    { code: "return typeof (undeclaredQjsXYZ as unknown);", expected: "undefined" },
-    {
-      code: "'use strict'; const x: number = 1\nconst y: number[] = [x]\nreturn y[0];",
-      expected: 1,
-    },
-  ];
-  try {
-    for (const fx of fixtures) {
-      const erased = eraseCodemodeTypes(fx.code);
-      if (!erased.ok) {
-        errors.push(`erase failed: ${fx.code}`);
-        continue;
-      }
-      const evalProg = async (prog: string): Promise<unknown> => {
-        const h = vm.evalCode(`${prog}()`);
-        const r = await vm.resolvePromise(h);
-        h.dispose();
-        if (r.error !== undefined) {
-          const e = vm.dump(r.error);
-          r.error.dispose();
-          throw new Error(String(e));
-        }
-        const v = vm.dump(r.value);
-        r.value?.dispose();
-        return v;
-      };
-      const gotE = await evalProg(`(async () => {${erased.code}\n})`);
-      const refJs = ts
-        .transpileModule(`(async () => {${fx.code}\n})`, {
-          compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-        })
-        .outputText.replace(/;\s*$/, "");
-      const gotR = await evalProg(refJs);
-      if (gotE !== fx.expected || gotR !== fx.expected) {
-        errors.push(`value mismatch: erased=${String(gotE)} ref=${String(gotR)}`);
-      }
-    }
-    const sample = "interface R { a: number }\nconst r: R = { a: 1 };\nreturn r.a;";
-    for (let i = 0; i < 100; i++) eraseCodemodeTypes(sample);
-    const tsList: number[] = [];
-    for (let i = 0; i < 300; i++) {
-      const t0 = performance.now();
-      eraseCodemodeTypes(sample);
-      tsList.push(performance.now() - t0);
-    }
-    tsList.sort((a, b) => a - b);
-    return {
-      ok: errors.length === 0,
-      fixtures: fixtures.length,
-      p50Ms: tsList[Math.floor(tsList.length * 0.5)] ?? 0,
-      p99Ms: tsList[Math.floor(tsList.length * 0.99)] ?? 0,
-      errors,
-    };
-  } finally {
-    vm.dispose();
-  }
+  return verifyQuickJsErasableOracleImpl();
 }
 
 export function verifyShellSyntaxOracles(commands: readonly string[]): {
   readonly ok: boolean;
   readonly checked: number;
+  readonly results: readonly boolean[];
   readonly errors: readonly string[];
 } {
   const errors: string[] = [];
-  if (!checkBinaryExists("/bin/bash") || !checkBinaryExists("/usr/bin/shfmt")) {
-    return { ok: false, checked: 0, errors: ["missing bash or /usr/bin/shfmt"] };
+  const results: boolean[] = [];
+  if (!checkBinaryExists(BASH_BIN) || !checkBinaryExists(SHFMT_BIN)) {
+    return {
+      ok: false,
+      checked: 0,
+      results: commands.map(() => false),
+      errors: [`missing ${BASH_BIN} or ${SHFMT_BIN}`],
+    };
   }
   for (const cmd of commands) {
-    const b = Bun.spawnSync(["/bin/bash", "-n", "-c", cmd], { stdout: "pipe", stderr: "pipe" });
+    const b = Bun.spawnSync([BASH_BIN, "-n", "-c", cmd], { stdout: "pipe", stderr: "pipe" });
     if (b.exitCode !== 0) {
+      results.push(false);
       errors.push(`bash -n failed for ${cmd}: ${b.stderr.toString("utf8").trim()}`);
       continue;
     }
-    const s = Bun.spawnSync(["/usr/bin/shfmt", "-ln", "bash"], {
+    const s = Bun.spawnSync([SHFMT_BIN, "-ln", "bash"], {
       stdin: new TextEncoder().encode(`${cmd}\n`),
       stdout: "pipe",
       stderr: "pipe",
     });
-    if (s.exitCode !== 0) {
-      errors.push(`shfmt failed for ${cmd}: ${s.stderr.toString("utf8").trim()}`);
-    }
+    const sOk = s.exitCode === 0;
+    results.push(sOk);
+    if (!sOk) errors.push(`shfmt failed for ${cmd}: ${s.stderr.toString("utf8").trim()}`);
   }
-  return { ok: errors.length === 0, checked: commands.length, errors };
+  return { ok: errors.length === 0, checked: commands.length, results, errors };
+}
+
+function recordHookPositive(
+  baseDir: string,
+  cmd: string,
+  expected: string,
+  envC: Record<string, string>,
+): { readonly tuple: LivePositiveCandidateTuple; readonly ok: boolean; readonly err?: string } {
+  const prevEnv = process.env.LC_ALL;
+  process.env.LC_ALL = envC.LC_ALL ?? "C.UTF-8";
+  try {
+    const offBefore = evalHookCmd(baseDir, cmd, POLICY_OFF);
+    const onRes = evalHookCmd(baseDir, cmd, POLICY_ON);
+    const cand =
+      onRes.decision === "allow" && onRes.rewrite !== undefined ? onRes.rewrite.value : cmd;
+    const offAfter = evalHookCmd(baseDir, cand, POLICY_OFF);
+    const secondPass = evalHookCmd(baseDir, cand, POLICY_ON);
+    const fixes =
+      onRes.decision === "allow" && onRes.rewrite !== undefined ? onRes.rewrite.fixes : [];
+    let mutErr: string | undefined;
+    if (onRes.decision === "allow" && onRes.rewrite !== undefined) {
+      const m = applyInPlaceMutation({ command: cmd }, "command", onRes.rewrite, "bash");
+      if (!m.ok) mutErr = `mutation check failed on ${cmd}: ${m.reason}`;
+    }
+    const syn =
+      mutErr === undefined && onRes.decision === "allow"
+        ? verifyShellSyntaxOracles([cand])
+        : { ok: false };
+    const secondOut =
+      secondPass.decision === "allow" && secondPass.rewrite !== undefined
+        ? secondPass.rewrite.value
+        : cand;
+    const tuple: LivePositiveCandidateTuple = {
+      name: cmd,
+      toolName: "bash",
+      rawInput: cmd,
+      precommittedExpected: expected,
+      actualCandidate: cand,
+      appliedFixes: fixes,
+      offBeforeDenied: offBefore.decision === "deny",
+      offBeforeCodes: extractCodes(offBefore),
+      onAllowed:
+        mutErr === undefined &&
+        onRes.decision === "allow" &&
+        onRes.rewrite !== undefined &&
+        cand !== cmd,
+      offAfterAllowed: mutErr === undefined && offAfter.decision === "allow",
+      secondPassAllowed:
+        mutErr === undefined && secondPass.decision === "allow" && secondPass.rewrite === undefined,
+      secondPassOutput: secondOut,
+      syntaxOracleOk: syn.ok,
+    };
+    const ok =
+      tuple.onAllowed && tuple.offBeforeDenied && tuple.offAfterAllowed && tuple.secondPassAllowed;
+    return { tuple, ok, ...(mutErr !== undefined ? { err: mutErr } : {}) };
+  } finally {
+    if (prevEnv === undefined) delete process.env.LC_ALL;
+    else process.env.LC_ALL = prevEnv;
+  }
 }
 
 export async function verifyDifferentialSandboxPairs(): Promise<{
@@ -248,6 +264,9 @@ export async function verifyDifferentialSandboxPairs(): Promise<{
     writeFileSync(path.join(baseDir, "b.txt"), "foo2\nbaz\nfoo\n", "utf8");
     writeFileSync(path.join(baseDir, "notes.txt"), "foo hello\nfoo world\n", "utf8");
     writeFileSync(path.join(baseDir, "bin.txt"), "bar\0foo\n", "utf8");
+    mkdirSync(path.join(baseDir, "sub/deep"), { recursive: true });
+    writeFileSync(path.join(baseDir, "sub/a.txt"), "bar\0foo\n", "utf8");
+    symlinkSync(path.join(baseDir, "sub/deep"), path.join(baseDir, "jump"));
     symlinkSync(path.join(baseDir, "a.txt"), path.join(baseDir, "link.txt"));
     mkdirSync(path.join(baseDir, "ro"), { recursive: true });
     writeFileSync(path.join(baseDir, "ro/secret.txt"), "foo\n", "utf8");
@@ -258,153 +277,111 @@ export async function verifyDifferentialSandboxPairs(): Promise<{
     );
     if (!argvCheck.ok) errors.push(`bash argv oracle failed: ${argvCheck.reason}`);
 
-    for (const pair of LIVE_W203_POSITIVE_PAIRS) {
-      const fx = autofixShellCommand(pair.cmd, {
-        cwd: baseDir,
-        hookConfig: HOOK_CFG,
-        availableTools: TOOLS,
-        env: envC,
-      });
-      const again = fx.ok
-        ? autofixShellCommand(fx.rewritten, {
-            cwd: baseDir,
-            hookConfig: HOOK_CFG,
-            availableTools: TOOLS,
-            env: envC,
-          })
-        : fx;
-      const syn = fx.ok ? verifyShellSyntaxOracles([fx.rewritten]) : { ok: false, errors: [] };
-      const d1 = cloneSandbox(baseDir, "w203-orig-");
-      const d2 = cloneSandbox(baseDir, "w203-cand-");
+    const normalizeRoot = (bytes: Uint8Array, dir: string): Uint8Array => {
+      const text = Buffer.from(bytes).toString("utf8");
+      return text.includes(dir) ? Buffer.from(text.split(dir).join("<SANDBOX>"), "utf8") : bytes;
+    };
+
+    const checkPair = async (cmd: string, expected: string, wantExit?: number): Promise<void> => {
+      const rec = recordHookPositive(baseDir, cmd, expected, envC);
+      positiveCandidates.push(rec.tuple);
+      if (!rec.ok) errors.push(rec.err ?? `positive hook check failed: ${cmd}`);
+      const d1 = cloneSandbox(baseDir, "or-orig-");
+      const d2 = cloneSandbox(baseDir, "or-cand-");
+      const td1 = cloneSandbox(baseDir, "pty-orig-");
+      const td2 = cloneSandbox(baseDir, "pty-cand-");
       try {
-        const r1 = runPipeCommand(pair.cmd, d1, envC);
-        const r2 = runPipeCommand(fx.rewritten, d2, envC);
+        const pr1 = runPipeCommand(cmd, d1, envC);
+        const pr2 = runPipeCommand(rec.tuple.actualCandidate, d2, envC);
+        const pe1 = wantExit !== undefined ? normalizeRoot(pr1.stderr, d1) : pr1.stderr;
+        const pe2 = wantExit !== undefined ? normalizeRoot(pr2.stderr, d2) : pr2.stderr;
         if (
-          r1.exitCode !== r2.exitCode ||
-          !sameBytes(r1.stdout, r2.stdout) ||
-          !sameBytes(r1.stderr, r2.stderr) ||
+          !(wantExit !== undefined ? pr2.exitCode === wantExit : pr1.exitCode === pr2.exitCode) ||
+          !sameBytes(pr1.stdout, pr2.stdout) ||
+          !sameBytes(pe1, pe2) ||
           !sameTree(snapshotSandboxTreeImpl(d1), snapshotSandboxTreeImpl(d2))
         ) {
           pipeByteDiffs++;
-          errors.push(`W203 pipe diff on: ${pair.cmd}`);
+          errors.push(`pipe diff on: ${cmd}`);
+        }
+        const tr1 = await runPtyCommand(cmd, td1, envC);
+        const tr2 = await runPtyCommand(rec.tuple.actualCandidate, td2, envC);
+        const te1 = wantExit !== undefined ? normalizeRoot(tr1.stderr, td1) : tr1.stderr;
+        const te2 = wantExit !== undefined ? normalizeRoot(tr2.stderr, td2) : tr2.stderr;
+        if (
+          !(wantExit !== undefined ? tr2.exitCode === wantExit : tr1.exitCode === tr2.exitCode) ||
+          !sameBytes(tr1.stdout, tr2.stdout) ||
+          !sameBytes(te1, te2) ||
+          !sameTree(snapshotSandboxTreeImpl(td1), snapshotSandboxTreeImpl(td2))
+        ) {
+          ptyByteDiffs++;
+          errors.push(`PTY diff on: ${cmd}`);
         }
       } finally {
-        rmSync(d1, { recursive: true, force: true });
-        rmSync(d2, { recursive: true, force: true });
+        for (const d of [d1, d2, td1, td2]) rmSync(d, { recursive: true, force: true });
       }
-      const stage: Record<string, unknown> = { command: pair.cmd };
-      if (fx.ok && fx.changed) {
-        applyInPlaceMutation(stage, "command", {
-          key: "command",
-          value: fx.rewritten,
-          fixes: fx.fixes,
-        });
-      }
-      positiveCandidates.push({
-        name: pair.cmd,
-        toolName: "bash",
-        rawInput: pair.cmd,
-        precommittedExpected: pair.expected,
-        actualCandidate: fx.rewritten,
-        appliedFixes: fx.fixes,
-        offBeforeDenied: true,
-        offBeforeCodes: ["W203"],
-        onAllowed: fx.ok,
-        offAfterAllowed: fx.ok && again.ok && !again.changed,
-        secondPassOutput: again.rewritten,
-        syntaxOracleOk: syn.ok,
-      });
+    };
+
+    for (const pair of LIVE_W203_POSITIVE_PAIRS) {
+      await checkPair(pair.cmd, pair.expected);
       liveW203Pairs++;
     }
-
     for (const fl of GREP_COMBO_FLAGS) {
       for (const target of ["a.txt", "a.txt b.txt"]) {
         const cmd = `grep ${fl} foo ${target}`;
-        const fx = autofixShellCommand(cmd, {
-          cwd: baseDir,
-          hookConfig: HOOK_CFG,
-          availableTools: TOOLS,
-          env: envC,
-        });
-        if (!fx.ok) {
-          errors.push(`grep combo failed autofix: ${cmd} (${fx.reason})`);
-          continue;
-        }
-        const pr1 = runPipeCommand(cmd, baseDir, envC);
-        const pr2 = runPipeCommand(fx.rewritten, baseDir, envC);
-        if (
-          pr1.exitCode !== pr2.exitCode ||
-          !sameBytes(pr1.stdout, pr2.stdout) ||
-          !sameBytes(pr1.stderr, pr2.stderr)
-        ) {
-          pipeByteDiffs++;
-          errors.push(`pipe diff on combo: ${cmd}`);
-        }
-        const tr1 = await runPtyCommand(cmd, baseDir, envC);
-        const tr2 = await runPtyCommand(fx.rewritten, baseDir, envC);
-        if (
-          tr1.exitCode !== tr2.exitCode ||
-          !sameBytes(tr1.stdout, tr2.stdout) ||
-          !sameBytes(tr1.stderr, tr2.stderr)
-        ) {
-          ptyByteDiffs++;
-          errors.push(`PTY diff on combo: ${cmd}`);
-        }
+        await checkPair(cmd, buildExpectedGrepCombo(fl, target));
         ptyGrepCombos++;
       }
     }
-
     for (const ep of LIVE_E106_CASES) {
-      const fx = autofixShellCommand(ep.cmd, {
-        cwd: baseDir,
-        hookConfig: HOOK_CFG,
-        availableTools: TOOLS,
-        env: envC,
-      });
-      if (!fx.ok) {
-        errors.push(`E106 pair failed autofix: ${ep.cmd}`);
-        continue;
-      }
-      const p1 = runPipeCommand(ep.cmd, baseDir, envC);
-      const p2 = runPipeCommand(fx.rewritten, baseDir, envC);
-      if (
-        p2.exitCode !== ep.wantExit ||
-        !sameBytes(p1.stdout, p2.stdout) ||
-        !sameBytes(p1.stderr, p2.stderr)
-      ) {
-        errors.push(`E106 pipe law failed on ${ep.cmd}: got ${p2.exitCode}, want ${ep.wantExit}`);
-      }
-      const t2 = await runPtyCommand(fx.rewritten, baseDir, envC);
-      if (t2.exitCode !== ep.wantExit) {
-        ptyByteDiffs++;
-        errors.push(`E106 PTY law failed on ${ep.cmd}: got ${t2.exitCode}, want ${ep.wantExit}`);
-      }
+      await checkPair(ep.cmd, `set -o pipefail; ${ep.cmd}`, ep.wantExit);
       e106Pairs++;
     }
 
     const roRes = buildBoundaryContext(baseDir, ["ro/**"], "off");
-    const roBoundary = roRes.ok ? roRes.boundary : undefined;
+    const roGlobs = roRes.ok ? ["ro/**"] : [];
+    const beforeTree = snapshotSandboxTreeImpl(baseDir);
     for (const neg of LIVE_NEGATIVE_FIXTURES) {
-      const r = autofixShellCommand(neg.cmd, {
-        cwd: baseDir,
-        ...(roBoundary !== undefined ? { boundary: roBoundary } : {}),
-        hookConfig: HOOK_CFG,
-        availableTools: TOOLS,
-        env: neg.env ?? envC,
-      });
-      if (r.ok) errors.push(`negative fixture unexpectedly succeeded: ${neg.cmd}`);
+      const prevEnv: Record<string, string | undefined> = {};
+      for (const [k, v] of Object.entries(neg.env ?? envC)) {
+        prevEnv[k] = process.env[k];
+        process.env[k] = v;
+      }
+      try {
+        const r = evaluateParsedPiPayload({
+          cwd: baseDir,
+          toolName: "bash",
+          input: { command: neg.cmd },
+          policy: { ...POLICY_ON, readonlyGlobs: roGlobs },
+        });
+        if (r.decision !== "deny") {
+          errors.push(`negative fixture unexpectedly allowed: ${neg.cmd}`);
+        } else if (neg.expectCode !== undefined && !extractCodes(r).includes(neg.expectCode)) {
+          errors.push(`negative fixture wrong code on ${neg.cmd}: expected ${neg.expectCode}`);
+        }
+      } finally {
+        for (const [k, v] of Object.entries(prevEnv)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      }
       negativeFixtures++;
     }
-    const cmToctou = autofixCodemodeScript(
-      'await tools.write({ path: "a.txt", content: "bar\\0foo\\n" });\nawait tools.bash({ command: "grep -F -q -x foo a.txt" });',
-      { cwd: baseDir, hookConfig: HOOK_CFG, availableTools: TOOLS, env: envC },
-    );
-    if (
-      !cmToctou.ok ||
-      !cmToctou.deferredW203 ||
-      !cmToctou.rewritten.includes("grep -F -q -x foo a.txt")
-    ) {
-      errors.push("codemode intra-script TOCTOU failed to defer W203");
+    if (!sameTree(beforeTree, snapshotSandboxTreeImpl(baseDir))) {
+      errors.push("negative fixtures mutated sandbox filesystem");
+    }
+
+    // Layer-1 codemode TOCTOU deferral check via real hook
+    const cmToctou = evaluateParsedPiPayload({
+      cwd: baseDir,
+      toolName: "codemode",
+      input: {
+        code: 'await tools.write({ path: "a.txt", content: "bar\\0foo\\n" });\nawait tools.bash({ command: "grep -F -q -x foo a.txt" });',
+      },
+      policy: POLICY_ON,
+    });
+    if (cmToctou.decision !== "allow" || cmToctou.rewrite !== undefined) {
+      errors.push("codemode intra-script TOCTOU failed to defer W203 via real hook");
     }
   } finally {
     rmSync(baseDir, { recursive: true, force: true });

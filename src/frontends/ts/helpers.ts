@@ -128,6 +128,208 @@ export function getNumericLiteralValue(expr: ts.Expression | undefined): number 
   return null;
 }
 
+function bindingNameContains(name: ts.BindingName, target: string): boolean {
+  if (ts.isIdentifier(name)) return name.text === target;
+  for (const el of name.elements) {
+    if (ts.isOmittedExpression(el)) continue;
+    if (bindingNameContains(el.name, target)) return true;
+  }
+  return false;
+}
+
+function findBindingInVarStatements(
+  stmts: ts.NodeArray<ts.Statement>,
+  target: string,
+): {
+  readonly kind: "var" | "let" | "const" | "fn" | "class" | "import";
+  readonly node: ts.Node;
+} | null {
+  for (const stmt of stmts) {
+    if (ts.isVariableStatement(stmt)) {
+      const flags = stmt.declarationList.flags;
+      const kind =
+        (flags & ts.NodeFlags.Const) !== 0
+          ? "const"
+          : (flags & ts.NodeFlags.Let) !== 0
+            ? "let"
+            : "var";
+      for (const decl of stmt.declarationList.declarations) {
+        if (bindingNameContains(decl.name, target)) return { kind, node: decl };
+      }
+    } else if (ts.isFunctionDeclaration(stmt) && stmt.name?.text === target) {
+      return { kind: "fn", node: stmt };
+    } else if (ts.isClassDeclaration(stmt) && stmt.name?.text === target) {
+      return { kind: "class", node: stmt };
+    } else if (ts.isImportDeclaration(stmt) && stmt.importClause !== undefined) {
+      const ic = stmt.importClause;
+      if (ic.name?.text === target) return { kind: "import", node: ic };
+      if (ic.namedBindings !== undefined) {
+        if (ts.isNamespaceImport(ic.namedBindings) && ic.namedBindings.name.text === target) {
+          return { kind: "import", node: ic.namedBindings };
+        }
+        if (ts.isNamedImports(ic.namedBindings)) {
+          for (const sp of ic.namedBindings.elements) {
+            if (sp.name.text === target) return { kind: "import", node: sp };
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function findHoistedVarBinding(scopeNode: ts.Node, target: string): ts.VariableDeclaration | null {
+  let found: ts.VariableDeclaration | null = null;
+  const walk = (n: ts.Node): void => {
+    if (found !== null) return;
+    if (n !== scopeNode && ts.isFunctionLike(n)) return;
+    if (ts.isVariableDeclarationList(n)) {
+      const isBlockScoped = (n.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0;
+      if (!isBlockScoped) {
+        for (const decl of n.declarations) {
+          if (bindingNameContains(decl.name, target)) {
+            found = decl;
+            return;
+          }
+        }
+      }
+    }
+    ts.forEachChild(n, walk);
+  };
+  walk(scopeNode);
+  return found;
+}
+
+function isIdentifierReassigned(scopeRoot: ts.Node, name: string): boolean {
+  let reassigned = false;
+  const walk = (n: ts.Node): void => {
+    if (reassigned) return;
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    ) {
+      const lhs = unwrapParens(n.left);
+      if (ts.isIdentifier(lhs) && lhs.text === name) {
+        reassigned = true;
+        return;
+      }
+    }
+    if (
+      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+      (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
+    ) {
+      const op = unwrapParens(n.operand);
+      if (ts.isIdentifier(op) && op.text === name) {
+        reassigned = true;
+        return;
+      }
+    }
+    ts.forEachChild(n, walk);
+  };
+  walk(scopeRoot);
+  return reassigned;
+}
+
+function isInsideWithStatement(node: ts.Node): boolean {
+  let cur: ts.Node | undefined = node.parent;
+  while (cur !== undefined) {
+    if (ts.isWithStatement(cur)) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
+export function findLexicalBinding(
+  fromNode: ts.Node,
+  name: string,
+): { readonly kind: string; readonly node: ts.Node } | null {
+  let cur: ts.Node | undefined = fromNode.parent;
+  while (cur !== undefined) {
+    if (ts.isBlock(cur) || ts.isSourceFile(cur) || ts.isModuleBlock(cur)) {
+      const hit = findBindingInVarStatements(cur.statements, name);
+      if (hit !== null) return hit;
+    } else if (ts.isCaseBlock(cur)) {
+      for (const cl of cur.clauses) {
+        const hit = findBindingInVarStatements(cl.statements, name);
+        if (hit !== null) return hit;
+      }
+    } else if (
+      (ts.isForStatement(cur) || ts.isForInStatement(cur) || ts.isForOfStatement(cur)) &&
+      cur.initializer !== undefined &&
+      ts.isVariableDeclarationList(cur.initializer)
+    ) {
+      for (const decl of cur.initializer.declarations) {
+        if (bindingNameContains(decl.name, name)) return { kind: "for", node: decl };
+      }
+    } else if (
+      ts.isCatchClause(cur) &&
+      cur.variableDeclaration !== undefined &&
+      bindingNameContains(cur.variableDeclaration.name, name)
+    ) {
+      return { kind: "catch", node: cur.variableDeclaration };
+    }
+    if (ts.isFunctionLike(cur)) {
+      for (const p of cur.parameters) {
+        if (bindingNameContains(p.name, name)) return { kind: "param", node: p };
+      }
+      if (
+        (ts.isFunctionExpression(cur) || ts.isFunctionDeclaration(cur)) &&
+        cur.name?.text === name
+      ) {
+        return { kind: "fn", node: cur };
+      }
+      const hoisted = findHoistedVarBinding(cur, name);
+      if (hoisted !== null) return { kind: "var", node: hoisted };
+    } else if (ts.isSourceFile(cur)) {
+      const hoisted = findHoistedVarBinding(cur, name);
+      if (hoisted !== null) return { kind: "var", node: hoisted };
+    } else if (ts.isClassExpression(cur) && cur.name?.text === name) {
+      return { kind: "class", node: cur };
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
+
+export function isHostToolsReference(sf: ts.SourceFile, expr: ts.Expression, depth = 0): boolean {
+  if (depth > 4) return false;
+  const inner = unwrapParens(expr);
+  if (!ts.isIdentifier(inner)) return false;
+  if (isInsideWithStatement(inner)) return false;
+  const binding = findLexicalBinding(inner, inner.text);
+  if (binding === null) {
+    return inner.text === "tools" && !isIdentifierReassigned(sf, "tools");
+  }
+  if (
+    binding.kind === "const" &&
+    ts.isVariableDeclaration(binding.node) &&
+    ts.isIdentifier(binding.node.name) &&
+    binding.node.initializer !== undefined &&
+    !isIdentifierReassigned(sf, inner.text)
+  ) {
+    return isHostToolsReference(sf, binding.node.initializer, depth + 1);
+  }
+  return false;
+}
+
+export function isShadowedLocalObject(expr: ts.Expression): boolean {
+  const inner = unwrapParens(expr);
+  if (!ts.isIdentifier(inner)) return false;
+  if (isInsideWithStatement(inner)) return true;
+  const binding = findLexicalBinding(inner, inner.text);
+  if (binding === null) return false;
+  if (
+    binding.kind === "const" &&
+    ts.isVariableDeclaration(binding.node) &&
+    ts.isIdentifier(binding.node.name) &&
+    binding.node.initializer !== undefined
+  ) {
+    return !isHostToolsReference(inner.getSourceFile(), binding.node.initializer, 1);
+  }
+  return true;
+}
+
 export function scanCommentDirectives(
   sf: ts.SourceFile,
   code: string,

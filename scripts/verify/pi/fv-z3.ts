@@ -28,7 +28,7 @@ export interface FvZ3Options {
   readonly z3Bin?: string;
 }
 
-const DEFAULT_Z3_BIN = "/usr/bin/z3";
+const DEFAULT_Z3_BIN = process.env.CM_Z3_BIN?.trim() || Bun.which("z3") || "/usr/bin/z3";
 
 function isExecutable(filePath: string): boolean {
   try {

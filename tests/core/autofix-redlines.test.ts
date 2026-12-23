@@ -1,13 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { resolveTmpBase } from "../../scripts/verify/pi/env.ts";
 import { buildHookCommandConfig } from "../../src/cli/hooks/common.ts";
+import {
+  evaluateParsedPiPayload,
+  evaluatePiHookInputAsync,
+} from "../../src/cli/hooks/pi/evaluate.ts";
 import { autofixShellCommand } from "../../src/core/autofix/autofix.ts";
 import { buildBoundaryContext } from "../../src/core/boundary.ts";
 import { createSetToolAvailability } from "../../src/core/config/tool-probe.ts";
 import { DEFAULT_CONFIG } from "../../src/core/config.ts";
 
-const SCRATCH = "/home/ebt/.cache/agy-tmp";
+const SCRATCH = resolveTmpBase();
 const TOOLS = createSetToolAvailability(["rg", "sd", "fd", "ast-grep"]);
 const HOOK_CONFIG = buildHookCommandConfig(DEFAULT_CONFIG);
 
@@ -15,6 +20,15 @@ function withSandbox(fn: (dir: string) => void): void {
   const dir = mkdtempSync(path.join(SCRATCH, "autofix-rl-"));
   try {
     fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function withSandboxAsync(fn: (dir: string) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(path.join(SCRATCH, "autofix-rl-"));
+  try {
+    await fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -105,6 +119,51 @@ describe("REQ-FIX-002: safety redline non-escape, sd/sed @RO parity, and W204 ma
       });
       expect(softExempt.ok).toBe(true);
       expect(softExempt.changed).toBe(false);
+    });
+  });
+
+  test("blocks symlink '..' escape into @RO (sed -i & sd) and rejects explicit invalid cwd", async () => {
+    await withSandboxAsync(async (dir) => {
+      mkdirSync(path.join(dir, "ro/deep"), { recursive: true });
+      writeFileSync(path.join(dir, "ro/secret.txt"), "foo\n", "utf8");
+      symlinkSync(path.join(dir, "ro/deep"), path.join(dir, "jump"));
+      const bRes = buildBoundaryContext(dir, ["ro/**"], "off");
+      expect(bRes.ok).toBe(true);
+      if (!bRes.ok) return;
+
+      for (const cmd of [
+        "sed -i s/foo/bar/g jump/../secret.txt",
+        "sd -F -- foo bar jump/../secret.txt",
+      ]) {
+        const res = autofixShellCommand(cmd, {
+          cwd: dir,
+          boundary: bRes.boundary,
+          hookConfig: HOOK_CONFIG,
+          availableTools: TOOLS,
+        });
+        expect(res.ok, cmd).toBe(false);
+        expect(res.changed, cmd).toBe(false);
+      }
+
+      // Explicit invalid cwd with relative write path must fail closed
+      const badCwd = evaluateParsedPiPayload({
+        cwd: path.join(dir, "does-not-exist"),
+        toolName: "write",
+        input: { path: "relative.txt", content: "x" },
+        policy: { readonlyGlobs: ["ro/**"] },
+      });
+      expect(badCwd.decision).toBe("deny");
+
+      // Explicit invalid cwd with readonlyExec must fail closed
+      const badExec = await evaluatePiHookInputAsync(
+        JSON.stringify({
+          cwd: path.join(dir, "does-not-exist"),
+          toolName: "bash",
+          input: { command: "echo hi" },
+          policy: { readonlyExec: "true" },
+        }),
+      );
+      expect(badExec.decision).toBe("deny");
     });
   });
 });

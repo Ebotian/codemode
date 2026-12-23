@@ -85,4 +85,93 @@ describe("REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning r
     expect(proc.exitCode).toBe(0);
     expect(proc.stderr.toString("utf8")).not.toContain("ExperimentalWarning");
   });
+
+  test("live ./dist/cm hook pi (single-shot & --serve) handles pure TS, pure JS, enum E403 coords, and autofix:off", () => {
+    const reqs = [
+      {
+        id: 1,
+        cwd: process.cwd(),
+        toolName: "codemode",
+        input: { code: "const x: number = 1;\nreturn x;" },
+        policy: { autofix: "on" },
+      },
+      {
+        id: 2,
+        cwd: process.cwd(),
+        toolName: "codemode",
+        input: { code: "const x = 1;\nreturn x;" },
+        policy: { autofix: "on" },
+      },
+      {
+        id: 3,
+        cwd: process.cwd(),
+        toolName: "codemode",
+        input: { code: "enum C { A }\nreturn C.A;" },
+        policy: { autofix: "on" },
+      },
+      {
+        id: 4,
+        cwd: process.cwd(),
+        toolName: "codemode",
+        input: {
+          code: 'enum C { A }\nawait tools.bash({ command: "g++ a.cpp | head -5" });\nreturn C.A;',
+        },
+        policy: { autofix: "on" },
+      },
+      {
+        id: 5,
+        cwd: process.cwd(),
+        toolName: "codemode",
+        input: { code: "const x: number = 1;\nreturn x;" },
+        policy: { autofix: "off" },
+      },
+    ];
+    const serve = Bun.spawnSync([DIST_CM, "hook", "pi", "--serve"], {
+      stdin: new TextEncoder().encode(`${reqs.map((r) => JSON.stringify(r)).join("\n")}\n`),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(serve.exitCode).toBe(0);
+    expect(serve.stderr.toString("utf8")).not.toContain("ExperimentalWarning");
+    const lines = serve.stdout
+      .toString("utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(lines.length).toBe(reqs.length);
+    for (let i = 0; i < reqs.length; i++) {
+      const singleProc = Bun.spawnSync([DIST_CM, "hook", "pi"], {
+        stdin: new TextEncoder().encode(JSON.stringify(reqs[i])),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(singleProc.exitCode).toBe(0);
+      expect(singleProc.stderr.toString("utf8")).not.toContain("ExperimentalWarning");
+      const single = JSON.parse(singleProc.stdout.toString("utf8").trim()) as Record<
+        string,
+        unknown
+      >;
+      expect(lines[i]).toEqual(single);
+    }
+    // 1: pure TS rewritten
+    expect(lines[0]?.decision).toBe("allow");
+    expect((lines[0]?.rewrite as { value?: string } | undefined)?.value).not.toContain(": number");
+    // 2: pure JS unchanged (no rewrite)
+    expect(lines[1]?.decision).toBe("allow");
+    expect(lines[1]?.rewrite).toBeUndefined();
+    // 3 & 4: enum rejected with E403 + line + col (even alongside g++ | head -5)
+    for (const idx of [2, 3] as const) {
+      expect(lines[idx]?.decision).toBe("deny");
+      const diag = JSON.parse(String(lines[idx]?.reason).split("\n")[0] ?? "{}") as Record<
+        string,
+        unknown
+      >;
+      expect(diag.code).toBe("E403");
+      expect(typeof diag.line).toBe("number");
+      expect(typeof diag.col).toBe("number");
+    }
+    // 5: autofix off leaves pure TS unchanged
+    expect(lines[4]?.decision).toBe("allow");
+    expect(lines[4]?.rewrite).toBeUndefined();
+  });
 });

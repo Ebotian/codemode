@@ -160,6 +160,79 @@ export function hasAbstractModifier(node: ts.Node): boolean {
   return mods?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) === true;
 }
 
+export function findAngleListBounds(
+  sourceW: string,
+  sf: ts.SourceFile,
+  anchorStart: number,
+  nodes: ts.NodeArray<ts.TypeNode> | ts.NodeArray<ts.TypeParameterDeclaration>,
+): { readonly open: number; readonly closeEnd: number } | null {
+  const first = nodes[0];
+  const last = nodes[nodes.length - 1];
+  if (first === undefined || last === undefined) return null;
+  const scanOpen = ts.createScanner(
+    ts.ScriptTarget.ESNext,
+    true,
+    ts.LanguageVariant.Standard,
+    sourceW,
+  );
+  scanOpen.setTextPos(anchorStart);
+  const firstStart = first.getStart(sf);
+  let open = -1;
+  while (true) {
+    const tok = scanOpen.scan();
+    const tokPos = scanOpen.getTokenPos();
+    if (tok === ts.SyntaxKind.EndOfFileToken || tokPos >= firstStart) break;
+    if (tok === ts.SyntaxKind.LessThanToken) open = tokPos;
+  }
+  if (open < 0) return null;
+  const scanClose = ts.createScanner(
+    ts.ScriptTarget.ESNext,
+    true,
+    ts.LanguageVariant.Standard,
+    sourceW,
+  );
+  scanClose.setTextPos(last.getEnd());
+  let tok = scanClose.scan();
+  if (tok === ts.SyntaxKind.CommaToken) tok = scanClose.scan();
+  if (
+    tok === ts.SyntaxKind.GreaterThanGreaterThanToken ||
+    tok === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken ||
+    tok === ts.SyntaxKind.GreaterThanEqualsToken ||
+    tok === ts.SyntaxKind.GreaterThanGreaterThanEqualsToken ||
+    tok === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken
+  ) {
+    tok = scanClose.reScanGreaterToken();
+  }
+  if (tok !== ts.SyntaxKind.GreaterThanToken) return null;
+  return { open, closeEnd: scanClose.getTokenPos() + 1 };
+}
+
+export function findTailOwner(node: ts.Node): {
+  readonly ownerStatement?: ts.Node;
+  readonly ownerList?: ts.Node;
+} {
+  let cur: ts.Node = node;
+  const endPos = node.getEnd();
+  while (cur.parent !== undefined) {
+    const parent = cur.parent;
+    if (
+      (ts.isSourceFile(parent) ||
+        ts.isBlock(parent) ||
+        ts.isModuleBlock(parent) ||
+        ts.isCaseClause(parent) ||
+        ts.isDefaultClause(parent) ||
+        ts.isClassDeclaration(parent) ||
+        ts.isClassExpression(parent)) &&
+      cur.getEnd() === endPos
+    ) {
+      return { ownerStatement: cur, ownerList: parent };
+    }
+    if (cur.getEnd() !== endPos) break;
+    cur = parent;
+  }
+  return {};
+}
+
 export function makeErasableDiagnostic(
   code: "E004" | "E403",
   span: SourceSpan,

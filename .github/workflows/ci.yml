@@ -42,5 +42,25 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Install verification tools (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq z3 ripgrep shfmt
+          bun add --cwd "$RUNNER_TEMP/qjs" quickjs-wasi@3.6.2
+          curl -fsSL https://github.com/chmln/sd/releases/download/v1.0.0/sd-v1.0.0-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/sd.tar.gz"
+          tar -xzf "$RUNNER_TEMP/sd.tar.gz" -C "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/sd-v1.0.0-x86_64-unknown-linux-musl/sd" "$RUNNER_TEMP/sd"
+          chmod +x "$RUNNER_TEMP/sd"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          echo "CM_QUICKJS_WASI_DIR=$RUNNER_TEMP/qjs/node_modules/quickjs-wasi" >> "$GITHUB_ENV"
+
+      - name: Install verification tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install z3 ripgrep sd shfmt
+          bun add --cwd "$RUNNER_TEMP/qjs" quickjs-wasi@3.6.2
+          echo "CM_QUICKJS_WASI_DIR=$RUNNER_TEMP/qjs/node_modules/quickjs-wasi" >> "$GITHUB_ENV"
+
       - name: Run full verification suite
         run: bun run check

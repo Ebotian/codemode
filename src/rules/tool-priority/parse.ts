@@ -204,7 +204,7 @@ function parseSearchCommand(
 ): ParsedToolCall | null {
   const name = cmd.commandName;
   const isRg = name === "rg";
-  if (hasInfoFlag(args)) return null;
+  if (hasInfoFlag(name, args)) return null;
   if (isRg && args.includes("--files")) return null;
 
   const shortVal = isRg ? RG_SHORT_VALUE_FLAGS : GREP_SHORT_VALUE_FLAGS;

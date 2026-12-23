@@ -24,6 +24,17 @@ const REFLECTION_VAR_RE =
 const SUBSHELL_OR_SUBST_RE = /\$\(|`|<\(|>\(/;
 const VIRTUAL_PATH_RE = /^\/(?:proc|sys|dev)(?:\/|$)/;
 
+export const DISALLOWED_E106_WRAPPERS = new Set(["command", "builtin", "exec", "env"]);
+
+export const PASS_THROUGH_E106_WRAPPERS = new Set([
+  "nohup",
+  "nice",
+  "time",
+  "timeout",
+  "stdbuf",
+  "sudo",
+]);
+
 export const DISALLOWED_E106_HEADS = new Set([
   "set",
   "shopt",
@@ -329,7 +340,18 @@ export function tokenizePosixOutputLiteral(cmd: string): {
 }
 
 export function isAscii7BitBytes(buf: Uint8Array): boolean {
-  for (let i = 0; i < buf.length; i++) {
+  const len = buf.length;
+  let i = 0;
+  // Fast 4-byte aligned word scan (checks high bit of 4 bytes per iteration)
+  if ((buf.byteOffset & 3) === 0 && len >= 16) {
+    const words = len >> 2;
+    const u32 = new Uint32Array(buf.buffer, buf.byteOffset, words);
+    for (let w = 0; w < words; w++) {
+      if (((u32[w] ?? 0) & 0x80808080) !== 0) return false;
+    }
+    i = words << 2;
+  }
+  for (; i < len; i++) {
     if ((buf[i] ?? 0) > 0x7f) return false;
   }
   return true;
