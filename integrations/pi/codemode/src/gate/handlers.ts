@@ -9,11 +9,13 @@ import {
   formatRouteJsonl,
   type SessionToolRouter,
 } from "../router/router.ts";
-import type { CmPiClient } from "./client.ts";
+import type { CmPiClient, PiHookRewrite } from "./client.ts";
 import { checkOfflineNetGate, isOfflineNetGateEnabled } from "./net.ts";
 import type { PolicyController } from "./policy.ts";
 
 const MAX_TRACKED_CODEMODE_CALLS = 64;
+const BASH_KEYS = ["command", "cmd", "CommandLine"] as const;
+const CODEMODE_KEYS = ["code", "script"] as const;
 
 export function extractCodesFromReason(reason: string): string {
   const codes: string[] = [];
@@ -69,6 +71,51 @@ export class CodemodeExemptionTracker {
   }
 }
 
+function resolveSingleActiveKey(
+  input: Record<string, unknown> | undefined,
+  keys: readonly string[],
+):
+  | { readonly ok: true; readonly key: string; readonly value: string }
+  | { readonly ok: false; readonly reason: string } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { ok: false, reason: "tool input must be an object" };
+  }
+  const present = keys.filter((k) => input[k] !== undefined);
+  if (present.length === 0) {
+    return { ok: false, reason: `missing active input key (${keys.join("|")})` };
+  }
+  if (present.length > 1) {
+    return { ok: false, reason: `conflicting active input keys: ${present.join(",")}` };
+  }
+  const key = present[0] ?? "";
+  const val = input[key];
+  if (typeof val !== "string" || val.trim().length === 0) {
+    return { ok: false, reason: `input.${key} must be a non-empty string` };
+  }
+  return { ok: true, key, value: val };
+}
+
+export function applyInPlaceMutation(
+  targetInput: Record<string, unknown>,
+  activeKey: string,
+  rewrite: PiHookRewrite | undefined,
+):
+  | { readonly ok: true; readonly committed: boolean }
+  | { readonly ok: false; readonly reason: string } {
+  if (rewrite === undefined) return { ok: true, committed: false };
+  if (rewrite.key !== activeKey) {
+    return { ok: false, reason: `rewrite key '${rewrite.key}' != active key '${activeKey}'` };
+  }
+  if (typeof rewrite.value !== "string" || rewrite.value.length === 0) {
+    return { ok: false, reason: "rewrite value must be a non-empty string" };
+  }
+  if (!Array.isArray(rewrite.fixes) || rewrite.fixes.length === 0) {
+    return { ok: false, reason: "rewrite missing non-empty fixes list" };
+  }
+  targetInput[activeKey] = rewrite.value;
+  return { ok: true, committed: true };
+}
+
 export interface GateHandlerDeps {
   readonly pi: ExtensionAPI;
   readonly client: CmPiClient;
@@ -100,23 +147,31 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
       return undefined;
     }
 
-    if (
-      toolName === "bash" &&
-      isOfflineNetGateEnabled(process.env.CM_NET_GATE, pi.getFlag("cm-net-gate"))
-    ) {
-      const rawCmd =
-        typeof event.input?.command === "string"
-          ? event.input.command
-          : typeof event.input?.cmd === "string"
-            ? event.input.cmd
-            : "";
-      const netBlock = checkOfflineNetGate(rawCmd, {
-        localMirror: process.env.CM_OFFLINE_LOCAL_MIRROR === "1",
-      });
+    const inputObj = event.input as Record<string, unknown>;
+    const netGateOn = isOfflineNetGateEnabled(process.env.CM_NET_GATE, pi.getFlag("cm-net-gate"));
+    const netLocalMirror = process.env.CM_OFFLINE_LOCAL_MIRROR === "1";
+
+    let activeKey = "";
+    let activeVal = "";
+    if (toolName === "bash" || toolName === "codemode") {
+      const checked = resolveSingleActiveKey(
+        inputObj,
+        toolName === "bash" ? BASH_KEYS : CODEMODE_KEYS,
+      );
+      if (!checked.ok) {
+        return {
+          block: true,
+          reason: JSON.stringify({ blocked: true, code: "HOOK_INTERNAL", reason: checked.reason }),
+        };
+      }
+      activeKey = checked.key;
+      activeVal = checked.value;
+    }
+
+    if (toolName === "bash" && netGateOn) {
+      const netBlock = checkOfflineNetGate(activeVal, { localMirror: netLocalMirror });
       if (netBlock !== null) {
-        if (ctx.hasUI) {
-          ctx.ui.notify(`cm gate blocked bash [${netBlock.code}]`, "warning");
-        }
+        if (ctx.hasUI) ctx.ui.notify(`cm gate blocked bash [${netBlock.code}]`, "warning");
         return { block: true, reason: JSON.stringify(netBlock) };
       }
     }
@@ -129,7 +184,7 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
     const decision = await client.evaluate({
       cwd: ctx.cwd,
       toolName,
-      input: event.input as Record<string, unknown>,
+      input: inputObj,
       ...(event.parentToolCallId !== undefined ? { parentToolCallId: event.parentToolCallId } : {}),
       policy:
         parentExempt !== undefined
@@ -138,19 +193,11 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
     });
     if (decision.decision !== "allow") {
       let reason = decision.reason;
-      if (toolName === "codemode") {
-        const rawCode =
-          typeof event.input?.code === "string"
-            ? event.input.code
-            : typeof event.input?.script === "string"
-              ? event.input.script
-              : "";
-        if (/\btools\.(?:write|edit)\s*\(/.test(rawCode)) {
-          reason = `${reason}\n${JSON.stringify({
-            blocked: true,
-            note: "script aborted before execution; prior tools.write/edit did not run",
-          })}`;
-        }
+      if (toolName === "codemode" && /\btools\.(?:write|edit)\s*\(/.test(activeVal)) {
+        reason = `${reason}\n${JSON.stringify({
+          blocked: true,
+          note: "script aborted before execution; prior tools.write/edit did not run",
+        })}`;
       }
       if (ctx.hasUI) {
         const codes = extractCodesFromReason(reason);
@@ -162,6 +209,42 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
       return { block: true, reason };
     }
 
+    // Transactional staging: validate rewrite, net-gate, and PTY route on a copy before committing
+    const stagedInput: Record<string, unknown> = { ...inputObj };
+    const stagedMut =
+      toolName === "bash" || toolName === "codemode"
+        ? applyInPlaceMutation(stagedInput, activeKey, decision.rewrite)
+        : ({ ok: true, committed: false } as const);
+    if (!stagedMut.ok) {
+      return {
+        block: true,
+        reason: JSON.stringify({ blocked: true, code: "HOOK_INTERNAL", reason: stagedMut.reason }),
+      };
+    }
+
+    const finalVal =
+      toolName === "bash" || toolName === "codemode"
+        ? String(stagedInput[activeKey] ?? activeVal)
+        : activeVal;
+
+    if (toolName === "bash") {
+      if (netGateOn && stagedMut.committed) {
+        const netBlock = checkOfflineNetGate(finalVal, { localMirror: netLocalMirror });
+        if (netBlock !== null) {
+          return { block: true, reason: JSON.stringify(netBlock) };
+        }
+      }
+      const route = checkBashShouldUsePty(finalVal);
+      if (route !== null) {
+        if (ctx.hasUI) ctx.ui.notify(`cm routed bash [${route.code}]`, "warning");
+        return { block: true, reason: formatRouteJsonl(route) };
+      }
+    }
+
+    // All validations succeeded: commit input & exemption state transactionally
+    if (stagedMut.committed) {
+      inputObj[activeKey] = finalVal;
+    }
     if (
       toolName === "codemode" &&
       decision.exemptCodes !== undefined &&
@@ -170,26 +253,9 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
     ) {
       exemptions.remember(event.toolCallId, decision.exemptCodes);
     }
-
-    if (toolName === "bash") {
-      const cmd =
-        typeof event.input?.command === "string"
-          ? event.input.command
-          : typeof event.input?.cmd === "string"
-            ? event.input.cmd
-            : "";
-      if (cmd.length > 0) {
-        const route = checkBashShouldUsePty(cmd);
-        if (route !== null) {
-          if (ctx.hasUI) {
-            ctx.ui.notify(`cm routed bash [${route.code}]`, "warning");
-          }
-          return { block: true, reason: formatRouteJsonl(route) };
-        }
-        router.rememberBashCall(event.toolCallId, cmd);
-      }
+    if (toolName === "bash" && finalVal.length > 0) {
+      router.rememberBashCall(event.toolCallId, finalVal);
     }
-
     return undefined;
   };
 }

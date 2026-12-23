@@ -9,7 +9,18 @@ export interface MutablePolicyState {
   readonlyExec: string;
   toolGate: "soft" | "strict" | "off";
   forbidShell: boolean;
+  autofix: "on" | "off";
   availableTools: string[] | undefined;
+}
+
+function parseAutofix(rawFlag: unknown, rawEnv: string | undefined): "on" | "off" {
+  const chosen =
+    typeof rawFlag === "string" && rawFlag.trim().length > 0
+      ? rawFlag.trim().toLowerCase()
+      : typeof rawEnv === "string" && rawEnv.trim().length > 0
+        ? rawEnv.trim().toLowerCase()
+        : "on";
+  return chosen === "off" || chosen === "0" || chosen === "false" ? "off" : "on";
 }
 
 function parseGlobsFlag(raw: string | boolean | undefined): string[] {
@@ -63,6 +74,7 @@ export class PolicyController {
       readonlyExec: typeof execRaw === "string" ? execRaw.trim() : "",
       toolGate: parseToolGate(this.pi.getFlag("cm-tool-gate")),
       forbidShell: this.pi.getFlag("cm-forbid-shell") === true,
+      autofix: parseAutofix(this.pi.getFlag("cm-autofix"), process.env.CM_AUTOFIX),
       availableTools: parseAvailableTools(
         this.pi.getFlag("cm-available-tools"),
         process.env.CM_AVAILABLE_TOOLS,
@@ -93,6 +105,9 @@ export class PolicyController {
       if (typeof data.forbidShell === "boolean") {
         this.policy.forbidShell = data.forbidShell;
       }
+      if (data.autofix === "on" || data.autofix === "off") {
+        this.policy.autofix = data.autofix;
+      }
       if (Array.isArray(data.availableTools)) {
         this.policy.availableTools = data.availableTools.filter(
           (x): x is string => typeof x === "string" && x.trim().length > 0,
@@ -108,6 +123,7 @@ export class PolicyController {
       ...(this.policy.readonlyExec.length > 0 ? { readonlyExec: this.policy.readonlyExec } : {}),
       toolGate: this.policy.toolGate,
       forbidShell: this.policy.forbidShell,
+      autofix: this.policy.autofix,
       ...(this.policy.availableTools !== undefined
         ? { availableTools: this.policy.availableTools }
         : {}),

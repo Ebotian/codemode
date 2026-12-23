@@ -50,6 +50,11 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
     type: "string",
     default: "",
   });
+  pi.registerFlag("cm-autofix", {
+    description: "Automatic safe rewrite mode: on|off (default: on, or CM_AUTOFIX=off)",
+    type: "string",
+    default: "",
+  });
 
   const ptyPath = resolveBinary("cm-pty", "CM_PTY_BIN");
   const ptyClient = ptyPath !== null ? new PtySocketClient(ptyPath) : null;

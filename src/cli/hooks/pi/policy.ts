@@ -5,14 +5,63 @@ import {
 } from "../../../core/config/tool-probe.ts";
 import { type CmConfig, DEFAULT_CONFIG, type ToolPriorityHookGate } from "../../../core/config.ts";
 
+export type PiAutofixMode = "on" | "off";
+
 export interface PiHookPolicy {
   readonly readonlyGlobs?: readonly string[];
   readonly tddmathcheck?: "off" | "auto";
   readonly readonlyExec?: string;
   readonly toolGate?: ToolPriorityHookGate;
   readonly forbidShell?: boolean;
+  readonly autofix?: PiAutofixMode;
   readonly availableTools?: readonly string[];
   readonly exemptCodes?: readonly string[];
+}
+
+function isStringArray(v: unknown): v is readonly string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+export function validatePiHookPolicy(raw: unknown): {
+  readonly ok: boolean;
+  readonly policy?: PiHookPolicy;
+  readonly reason?: string;
+} {
+  if (raw === undefined) return { ok: true };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, reason: "policy must be a plain object" };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.readonlyGlobs !== undefined && !isStringArray(obj.readonlyGlobs)) {
+    return { ok: false, reason: "policy.readonlyGlobs must be string[]" };
+  }
+  if (obj.tddmathcheck !== undefined && obj.tddmathcheck !== "off" && obj.tddmathcheck !== "auto") {
+    return { ok: false, reason: "policy.tddmathcheck must be 'off' | 'auto'" };
+  }
+  if (obj.readonlyExec !== undefined && typeof obj.readonlyExec !== "string") {
+    return { ok: false, reason: "policy.readonlyExec must be a string" };
+  }
+  if (
+    obj.toolGate !== undefined &&
+    obj.toolGate !== "soft" &&
+    obj.toolGate !== "strict" &&
+    obj.toolGate !== "off"
+  ) {
+    return { ok: false, reason: "policy.toolGate must be 'soft' | 'strict' | 'off'" };
+  }
+  if (obj.forbidShell !== undefined && typeof obj.forbidShell !== "boolean") {
+    return { ok: false, reason: "policy.forbidShell must be a boolean" };
+  }
+  if (obj.autofix !== undefined && obj.autofix !== "on" && obj.autofix !== "off") {
+    return { ok: false, reason: "policy.autofix must be 'on' | 'off'" };
+  }
+  if (obj.availableTools !== undefined && !isStringArray(obj.availableTools)) {
+    return { ok: false, reason: "policy.availableTools must be string[]" };
+  }
+  if (obj.exemptCodes !== undefined && !isStringArray(obj.exemptCodes)) {
+    return { ok: false, reason: "policy.exemptCodes must be string[]" };
+  }
+  return { ok: true, policy: obj as PiHookPolicy };
 }
 
 export function normalizeGlobs(raw: readonly string[] | undefined): readonly string[] {

@@ -35,7 +35,7 @@
   reqs: ("REQ-FIX-002", "REQ-HOOK-001", "REQ-HOOK-002", "REQ-HOOK-003"),
   modules: ("mod.hook_pi_eval", "mod.hook_pi_server", "mod.pi_client", "mod.pi_gate"),
   deps: ("TODO-002",),
-  status: "pending",
+  status: "verified",
 )
 
 #todo(

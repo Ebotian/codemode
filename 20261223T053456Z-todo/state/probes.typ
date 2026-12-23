@@ -114,3 +114,39 @@
   status: "pass",
   metrics: (tests_pass: 3, tests_fail: 0, asserts: 30),
 )
+
+#probe-run(
+  id: "PR-010",
+  ts: "20261223T130811Z",
+  seq: 0,
+  targets: ("REQ-HOOK-001", "TODO-003"),
+  tier: "live",
+  cmd: "bun test tests/pi/gate/hook-autofix.test.ts",
+  probe-rev: 5,
+  status: "pass",
+  metrics: (tests_pass: 2, tests_fail: 0, asserts: 100),
+)
+
+#probe-run(
+  id: "PR-011",
+  ts: "20261223T130811Z",
+  seq: 1,
+  targets: ("REQ-HOOK-002", "TODO-003"),
+  tier: "live",
+  cmd: "bun test tests/pi/gate/hook-server-fail-closed.test.ts",
+  probe-rev: 3,
+  status: "pass",
+  metrics: (tests_pass: 3, tests_fail: 0, asserts: 95),
+)
+
+#probe-run(
+  id: "PR-012",
+  ts: "20261223T130811Z",
+  seq: 2,
+  targets: ("REQ-HOOK-003", "TODO-003"),
+  tier: "live",
+  cmd: "bun test tests/pi/gate/hook-client-fail-closed.test.ts",
+  probe-rev: 3,
+  status: "pass",
+  metrics: (tests_pass: 3, tests_fail: 0, asserts: 17),
+)

@@ -9,14 +9,42 @@ import {
   type PiHookEvalContext,
 } from "./evaluate.ts";
 
+export function makeFailClosedDecision(reason: string, id?: string | number): PiHookDecision {
+  const line = JSON.stringify({
+    blocked: true,
+    code: "HOOK_INTERNAL",
+    reason: reason.slice(0, 240),
+  });
+  return id !== undefined
+    ? { id, decision: "deny", reason: line }
+    : { decision: "deny", reason: line };
+}
+
+export async function evaluateLineFailClosed(
+  line: string,
+  ctx: PiHookEvalContext,
+): Promise<PiHookDecision> {
+  try {
+    return await evaluatePiHookInputAsync(line, ctx);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return makeFailClosedDecision(`hook server exception: ${msg}`);
+  }
+}
+
 export function runPiHook(): number {
   const stdin = readStdinUtf8();
   if (!stdin.ok) {
-    process.stdout.write(`${JSON.stringify({ decision: "allow" })}\n`);
+    process.stdout.write(`${JSON.stringify(makeFailClosedDecision("stdin read failed"))}\n`);
     return 0;
   }
-  const decision = evaluatePiHookInput(stdin.data);
-  process.stdout.write(`${JSON.stringify(decision)}\n`);
+  try {
+    const decision = evaluatePiHookInput(stdin.data);
+    process.stdout.write(`${JSON.stringify(decision)}\n`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stdout.write(`${JSON.stringify(makeFailClosedDecision(`hook exception: ${msg}`))}\n`);
+  }
   return 0;
 }
 
@@ -31,8 +59,7 @@ export async function runPiHookServer(): Promise<number> {
   const inFlight = new Set<Promise<void>>();
   for await (const line of rl) {
     if (line.trim().length === 0) continue;
-    const task = evaluatePiHookInputAsync(line, ctx)
-      .catch((): PiHookDecision => ({ decision: "allow" }))
+    const task = evaluateLineFailClosed(line, ctx)
       .then((decision) => {
         process.stdout.write(`${JSON.stringify(decision)}\n`);
       })
