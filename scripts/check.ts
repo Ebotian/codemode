@@ -107,7 +107,7 @@ function main(): number {
       ],
     },
     {
-      label: "Z3 formal proofs (6 SMT-LIB2 files, 15 unsat queries)",
+      label: "Z3 formal proofs (14 SMT-LIB2 files, 40 unsat queries)",
       argv: [
         "bun",
         "-e",
@@ -119,6 +119,14 @@ function main(): number {
           '  ["scripts/verify/pi/fv/veto-lattice-non-escape.smt2", "2"],',
           '  ["scripts/verify/pi/fv/topology-dag-bounds.smt2", "2"],',
           '  ["scripts/verify/pi/fv/replay-partition-and-pipefail.smt2", "3"],',
+          '  ["scripts/verify/interaction/fv/base-dominance.smt2", "5"],',
+          '  ["scripts/verify/interaction/fv/oracle-partition.smt2", "3"],',
+          '  ["scripts/verify/interaction/fv/codec-frame.smt2", "3"],',
+          '  ["scripts/verify/interaction/fv/focus-subset.smt2", "2"],',
+          '  ["scripts/verify/interaction/fv/watch-fsm.smt2", "3"],',
+          '  ["scripts/verify/interaction/fv/ops-a1-a5-a6.smt2", "4"],',
+          '  ["scripts/verify/interaction/fv/switch-cert.smt2", "3"],',
+          '  ["scripts/verify/interaction/fv/host-isolation.smt2", "2"],',
           "];",
           "for (const [f, q] of proofs) {",
           '  const r = Bun.spawnSync(["bun", "run", "scripts/verify/pi/fv-z3.ts", f, "--expect-unsat", q], { stdout: "inherit", stderr: "inherit" });',
@@ -126,6 +134,14 @@ function main(): number {
           "}",
         ].join("\n"),
       ],
+    },
+    {
+      label: "interaction L5 oracle self-verify",
+      argv: ["bun", "scripts/verify/interaction/oracle.ts", "--self-verify"],
+    },
+    {
+      label: "interaction 17-module Dual-DAG drift check",
+      argv: ["bun", "scripts/verify/interaction/drift-check.ts"],
     },
     { label: "unit & integration tests (bun test)", argv: ["bun", "test"] },
     {
