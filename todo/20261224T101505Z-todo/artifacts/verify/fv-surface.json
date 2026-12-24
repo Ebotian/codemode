@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "surface",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.197Z",
+  "details": [
+    {
+      "z3": "focus-subset.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/focus-subset.smt2\",\"expectedUnsat\":2,\"lexedQueries\":2,\"outputs\":[\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

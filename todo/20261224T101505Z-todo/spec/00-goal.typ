@@ -15,8 +15,8 @@
     "工程安全余量 vs. 单文件紧凑: 494L 既有钩子模块 pre-split 至 <= 360L，避免触发 W405 500 行红线",
   ),
   body: [
-    $min_(x in cal(X)) (T_"exec" (x), space S_"space" (x), space -"SNR"_"rt" (x), space -"SNR"_"st" (x))$
-    从 [AUD-01..AUD-10](todo/20261224T091815Z-todo/spec/60-supplemented-spec.typ) 全部修正约束出发逆向重构本方案：
+    $min_(x in cal(X)) (T_"exec" (x), space S_"space" (x), space -"SNR"_"rt" (x), space -"SNR"_"st" (x))$ \
+    从 `AUD-01..AUD-10`（见 `todo/20261224T091815Z-todo/spec/60-supplemented-spec.typ`）全部修正约束出发逆向重构本方案：
     所有统计上界使用 `overline(d)`（严禁 `bar(d)`），随机保护端点使用非劣效容忍界 $tau_j$，样本效能按 $n_"power80" = 12{,}365$ 校准，且全链路以 Z3/Lean4 与真实 W6800/CPU 实测双证闭环。
   ],
 )

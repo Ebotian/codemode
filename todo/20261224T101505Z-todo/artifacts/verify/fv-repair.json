@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "repair",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.048Z",
+  "details": [
+    {
+      "z3": "ops-a1-a5-a6.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/ops-a1-a5-a6.smt2\",\"expectedUnsat\":4,\"lexedQueries\":4,\"outputs\":[\"unsat\",\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

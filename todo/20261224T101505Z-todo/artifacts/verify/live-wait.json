@@ -1,0 +1,27 @@
+{
+  "tier": "live",
+  "slug": "wait",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:51.793Z",
+  "details": {
+    "dominance": {
+      "ok": true,
+      "improvingBehaviorIds": [
+        "verified-domain:beh_gain"
+      ],
+      "reason": "3-class dominance satisfied across all domains"
+    },
+    "raw": {
+      "steps": [
+        {
+          "cmd": "bun test tests/interaction/watch-fsm.test.ts test/pty-daemon.test.ts",
+          "ok": true
+        },
+        {
+          "cmd": "./dist/cm-pty --selftest",
+          "ok": true
+        }
+      ]
+    }
+  }
+}

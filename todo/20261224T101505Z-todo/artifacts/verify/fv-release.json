@@ -1,0 +1,27 @@
+{
+  "tier": "fv",
+  "slug": "release",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.567Z",
+  "details": [
+    {
+      "z3": "base-dominance.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/base-dominance.smt2\",\"expectedUnsat\":5,\"lexedQueries\":5,\"outputs\":[\"unsat\",\"unsat\",\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    },
+    {
+      "lean": "StatisticalBounds.lean",
+      "ok": true
+    },
+    {
+      "z3": "switch-cert.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/switch-cert.smt2\",\"expectedUnsat\":3,\"lexedQueries\":3,\"outputs\":[\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    },
+    {
+      "z3": "host-isolation.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/host-isolation.smt2\",\"expectedUnsat\":2,\"lexedQueries\":2,\"outputs\":[\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

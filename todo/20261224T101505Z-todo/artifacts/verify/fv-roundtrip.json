@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "roundtrip",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.132Z",
+  "details": [
+    {
+      "z3": "codec-frame.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/codec-frame.smt2\",\"expectedUnsat\":3,\"lexedQueries\":3,\"outputs\":[\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "adapters",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.219Z",
+  "details": [
+    {
+      "z3": "host-isolation.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/host-isolation.smt2\",\"expectedUnsat\":2,\"lexedQueries\":2,\"outputs\":[\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

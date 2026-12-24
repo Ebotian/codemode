@@ -1,0 +1,441 @@
+[check] typecheck (tsc --noEmit)
+$ tsc --noEmit
+[check] format & lint (biome check src test scripts)
+$ biome check src test scripts
+/home/ebt/codemode/biome.json:2:14 deserialize ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i The configuration schema version does not match the CLI version 2.6.11
+  
+    1 │ {
+  > 2 │   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+      │              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    3 │   "assist": {
+    4 │     "actions": {
+  
+  i   Expected:                     2.6.11
+      Found:                        2.6.10
+  
+  
+  i Run the command biome migrate to migrate the configuration file.
+  
+
+Checked 136 files in 37ms. No fixes applied.
+[check] format & lint tests and Pi extension (biome check tests integrations/pi/codemode)
+/home/ebt/codemode/biome.json:2:14 deserialize ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i The configuration schema version does not match the CLI version 2.6.11
+  
+    1 │ {
+  > 2 │   "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+      │              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    3 │   "assist": {
+    4 │     "actions": {
+  
+  i   Expected:                     2.6.11
+      Found:                        2.6.10
+  
+  
+  i Run the command biome migrate to migrate the configuration file.
+  
+
+tests/interaction/codec-roundtrip.test.ts:41:39 lint/style/useTemplate  FIXABLE  ━━━━━━━━━━━━━━━━━━━
+
+  i Template literals are preferred over string concatenation.
+  
+    39 │         maxBytes: 300,
+    40 │       },
+  > 41 │       { name: "8059B single", lines: ["ERR " + "Z".repeat(8055)], maxBytes: 120 },
+       │                                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+    42 │       { name: "surrogates", lines: ["prefix 😀😀😀😀😀😀 suffix", "row2 🚀🚀🚀"], maxBytes: 25 },
+    43 │     ];
+  
+  i Template literals are easier to read than a chain of + operators and quotes, and they avoid mistakes with spaces and escaped quotes.
+  
+  i Unsafe fix: Use a template literal.
+  
+     39  39 │           maxBytes: 300,
+     40  40 │         },
+     41     │ - ······{·name:·"8059B·single",·lines:·["ERR·"·+·"Z".repeat(8055)],·maxBytes:·120·},
+         41 │ + ······{·name:·"8059B·single",·lines:·[`ERR·${"Z".repeat(8055)}`],·maxBytes:·120·},
+     42  42 │         { name: "surrogates", lines: ["prefix 😀😀😀😀😀😀 suffix", "row2 🚀🚀🚀"], maxBytes: 25 },
+     43  43 │       ];
+  
+
+Checked 39 files in 10ms. No fixes applied.
+Found 1 info.
+[check] build binaries (dist/cm + dist/cm-pty)
+$ bun run build:cm && bun run build:pty
+$ bun build src/cli.ts --compile --outfile dist/cm
+ [123ms]  bundle  74 modules
+  [83ms] compile  dist/cm
+$ bun build src/pty-cli.ts --compile --outfile dist/cm-pty
+   [2ms]  bundle  29 modules
+  [86ms] compile  dist/cm-pty
+[check] cm --selftest
+cm 0.3.0  selftest
+  ok    E001 suppression requires reason
+  ok    E002 hard error cannot be suppressed
+  ok    E003 unmatched cm-push/cm-pop detected
+  ok    E004 total parser fails closed on unclosed quote
+  ok    W001 unused suppression warns
+  ok    E101 sleep and nested sh -c / python / Bun.sleep caught
+  ok    E102 git --no-verify and --force caught vs --force-with-lease allowed
+  ok    E103 destructive rm -rf and git reset --hard caught
+  ok    E104 dynamic shell and E105 forbidShell in codemode
+  ok    E106 pipefail failure masking distinguishes g++ | head vs ls | head
+  ok    E201/E202 toolchain rewrite and W203 legacy CLI warning
+  ok    E301/E302/E303 boundary protection with cd tracking and heredocs
+  ok    E401/E402/E403/W404/W405 TypeScript AST checks
+  ok    CLI --prime and prime emit pure ASCII protocol card
+  ok    POSIX arithmetic $((...)) lexes cleanly and AbortController / E106 queries pass
+  ok    POSIX <> read-write redirect handles /dev/tcp cleanly and blocks protected paths
+  ok    codemode penetrates tools.bash({ command }) while ignoring RegExp.exec
+  ok    multi-agent corpus collector & replay supports agy, pi, qwen, codex, claude, rsi, harbor
+  ok    hook agy enforces sidecar ledger (.tddmc/E301/E303) while deferring @RO file edits
+  ok    boundary tiers classify gatekeeper/ledger/contract and gate --path respects contractEdit
+  ok    boundary.contractEdit config validation and cm audit Git drift classification
+  ok    toolPriority: 3-tier AST search ladder (ast-grep > rg > grep) with silent fallback
+  ok    toolPriority: suffix, filter, redirect, mixed-target, and non-AST precision
+  ok    toolPriority: non-AST rg flags and grep -F exemptions
+  ok    toolPriority: structured data families (json/jsonl/yaml/toml/xml/csv/parquet)
+  ok    toolPriority: replace (sed/sd) and file discovery (find/fd/fdfind)
+  ok    toolPriority: config validation, custom rules, and hook agy enforcement
+  ok    toolPriority: real host probe cache invalidates on PATH change
+  ok    CLI parses hook pi and hook pi --serve
+  ok    Pi Layer 1 codemode allows dynamic shell while blocking static violations & @RO paths
+  ok    Pi Layer 2 defaults all @RW (ignores cm.config.json/.tddmc) and enforces CLI @RO / exec / E303
+  ok    Pi hook --serve handles concurrent NDJSON requests with matching ids
+  ok    Pi policy.availableTools overrides host tool probe per environment
+selftest: ok
+[check] cm --selftest (outside repo)
+cm 0.3.0  selftest
+  ok    E001 suppression requires reason
+  ok    E002 hard error cannot be suppressed
+  ok    E003 unmatched cm-push/cm-pop detected
+  ok    E004 total parser fails closed on unclosed quote
+  ok    W001 unused suppression warns
+  ok    E101 sleep and nested sh -c / python / Bun.sleep caught
+  ok    E102 git --no-verify and --force caught vs --force-with-lease allowed
+  ok    E103 destructive rm -rf and git reset --hard caught
+  ok    E104 dynamic shell and E105 forbidShell in codemode
+  ok    E106 pipefail failure masking distinguishes g++ | head vs ls | head
+  ok    E201/E202 toolchain rewrite and W203 legacy CLI warning
+  ok    E301/E302/E303 boundary protection with cd tracking and heredocs
+  ok    E401/E402/E403/W404/W405 TypeScript AST checks
+  ok    CLI --prime and prime emit pure ASCII protocol card
+  ok    POSIX arithmetic $((...)) lexes cleanly and AbortController / E106 queries pass
+  ok    POSIX <> read-write redirect handles /dev/tcp cleanly and blocks protected paths
+  ok    codemode penetrates tools.bash({ command }) while ignoring RegExp.exec
+  ok    multi-agent corpus collector & replay supports agy, pi, qwen, codex, claude, rsi, harbor
+  ok    hook agy enforces sidecar ledger (.tddmc/E301/E303) while deferring @RO file edits
+  ok    boundary tiers classify gatekeeper/ledger/contract and gate --path respects contractEdit
+  ok    boundary.contractEdit config validation and cm audit Git drift classification
+  ok    toolPriority: 3-tier AST search ladder (ast-grep > rg > grep) with silent fallback
+  ok    toolPriority: suffix, filter, redirect, mixed-target, and non-AST precision
+  ok    toolPriority: non-AST rg flags and grep -F exemptions
+  ok    toolPriority: structured data families (json/jsonl/yaml/toml/xml/csv/parquet)
+  ok    toolPriority: replace (sed/sd) and file discovery (find/fd/fdfind)
+  ok    toolPriority: config validation, custom rules, and hook agy enforcement
+  ok    toolPriority: real host probe cache invalidates on PATH change
+  ok    CLI parses hook pi and hook pi --serve
+  ok    Pi Layer 1 codemode allows dynamic shell while blocking static violations & @RO paths
+  ok    Pi Layer 2 defaults all @RW (ignores cm.config.json/.tddmc) and enforces CLI @RO / exec / E303
+  ok    Pi hook --serve handles concurrent NDJSON requests with matching ids
+  ok    Pi policy.availableTools overrides host tool probe per environment
+selftest: ok
+[check] cm-pty --selftest
+cm-pty 0.3.0  selftest
+  ok    sanitize ANSI, SOH/STX, CR overwrite, BS, and Unicode to pure ASCII
+  ok    detectAltScreen tracks enter and exit transitions
+  ok    collapseRepetitions and truncateLinesBudget emit log hint
+  ok    compressDebuggerOutput computes register delta and folds unchanged backtrace
+  ok    VT100 semantic extractor and OnlineBayesFocus sparse amplification
+  ok    live in-process daemon executes sh PTY open/send/repro/close
+  ok    sentinel --expect mapping, prompt-ready timeout strip, and fallback settle
+  ok    keepalive-mux-and-buffer
+selftest: ok
+[check] self-host strict lint (cm lint src test scripts --strict)
+[check] Tests & Pi extension strict lint (cm lint tests integrations/pi/codemode --strict)
+[check] Z3 formal proofs (14 SMT-LIB2 files, 40 unsat queries)
+{"ok":true,"filePath":"scripts/verify/pi/fv/ts-erasure-invariants.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/pi/fv/ts-wrapper-coords.smt2","expectedUnsat":2,"lexedQueries":2,"outputs":["unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/pi/fv/disjoint-patch-splice.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/pi/fv/veto-lattice-non-escape.smt2","expectedUnsat":2,"lexedQueries":2,"outputs":["unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/pi/fv/topology-dag-bounds.smt2","expectedUnsat":2,"lexedQueries":2,"outputs":["unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/pi/fv/replay-partition-and-pipefail.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/base-dominance.smt2","expectedUnsat":5,"lexedQueries":5,"outputs":["unsat","unsat","unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/oracle-partition.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/codec-frame.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/focus-subset.smt2","expectedUnsat":2,"lexedQueries":2,"outputs":["unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/watch-fsm.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/ops-a1-a5-a6.smt2","expectedUnsat":4,"lexedQueries":4,"outputs":["unsat","unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/switch-cert.smt2","expectedUnsat":3,"lexedQueries":3,"outputs":["unsat","unsat","unsat"],"exitCode":0}
+{"ok":true,"filePath":"scripts/verify/interaction/fv/host-isolation.smt2","expectedUnsat":2,"lexedQueries":2,"outputs":["unsat","unsat"],"exitCode":0}
+[check] interaction L5 oracle self-verify
+{"selfVerify":true,"receipt":{"ok":true,"rawCount":2,"canonicalCount":1,"aliasCount":1,"reasons":[]},"utf8":{"ok":true,"bytes":14},"frame":{"ok":true,"raw":"ab\n@cd","headBytes":2,"tailBytes":4},"dom":{"ok":true,"reason":"ok"}}
+[check] interaction 17-module Dual-DAG drift check
+{"ok":true,"partial":false,"checkedModules":17,"declaredModules":17,"maxLoc":495,"moduleCycles":[],"fnCycles":[],"oracleLeakEdges":[],"crossHostEdges":[],"crossIpcEdges":[],"errors":[]}
+[check] unit & integration tests (bun test)
+bun test v1.4.5 (a7733435c)
+
+test/pty-bayes-formal.test.ts:
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 1: probability & surprisal domain invariant across 2000 stochastic updates [2.91ms]
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 2: asymptotic suppression of high-frequency background jitter (zero regex) [0.08ms]
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 3: strict monotonicity of rare-event surprisal over stationary horizon [0.07ms]
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 4: causal action separation (action-coupled field > noisy field) [0.03ms]
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 5: bounded-error losslessness under slow monotonic drift (error-feedback) [0.04ms]
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 6: non-stationary regime adaptation recovers sensitivity after noise stops [0.04ms]
+(pass) OnlineBayesFocus formal mathematical invariants > Theorem 7: real-time throughput headroom (> 4000 Hz on 200-field frames) & numeric parsing [14.26ms]
+
+test/cli.test.ts:
+(pass) cm CLI contract > supports --help, --version, --selftest, and explain with exit 0 [464.52ms]
+(pass) cm CLI contract > returns exit 2 on gate block and exit 0 on pass, with --json parity [255.54ms]
+(pass) cm CLI contract > returns exit 3 on usage or invalid config errors [413.35ms]
+
+test/corpus-replay.test.ts:
+(pass) empirical corpus stress test > evaluates real Flash agent commands with zero crashes and inspects E004 rate [0.14ms]
+
+test/pairs-shell.test.ts:
+(pass) single-variable positive/negative pairs for shell rules > E004: malformed syntax vs valid syntax [1.34ms]
+(pass) single-variable positive/negative pairs for shell rules > E101: sleep and polling loop vs direct readiness check [0.27ms]
+(pass) single-variable positive/negative pairs for shell rules > E102: --no-verify and --force vs clean commit and --force-with-lease [0.16ms]
+(pass) single-variable positive/negative pairs for shell rules > E103: destructive rm/reset/clean vs targeted safe actions [0.48ms]
+(pass) single-variable positive/negative pairs for shell rules > E106: pipefail masking on fallible producer vs pipefail or ls [0.36ms]
+(pass) single-variable positive/negative pairs for shell rules > E201: dormant without uv.lock, active with uv.lock and AST rewrite [0.34ms]
+(pass) single-variable positive/negative pairs for shell rules > E202: dormant without bun.lock, active with bun.lock and AST rewrite [0.20ms]
+(pass) single-variable positive/negative pairs for shell rules > W203: grep/find/sed emit warning vs rg/fd/sd [0.71ms]
+(pass) single-variable positive/negative pairs for shell rules > E301/E302: redirects, sed -i, and cd-tracked writes vs subject edits [0.86ms]
+(pass) single-variable positive/negative pairs for shell rules > E303: tddmathcheck approve vs gate [0.06ms]
+
+test/codemode-bridge.test.ts:
+(pass) dual-AST recursive penetration (Shell <-> TypeScript) > unwraps nested bash -c and timeout sh -c wrappers [0.20ms]
+(pass) dual-AST recursive penetration (Shell <-> TypeScript) > penetrates bun -e and node -e inline JS/TS [3.10ms]
+(pass) dual-AST recursive penetration (Shell <-> TypeScript) > penetrates python3 heredoc and -c scripts [0.21ms]
+(pass) dual-AST recursive penetration (Shell <-> TypeScript) > penetrates codemode TS scripts calling bash(...) and catches E104/E105 [1.36ms]
+(pass) dual-AST recursive penetration (Shell <-> TypeScript) > allows clean static codemode calls and typed waits [0.19ms]
+
+test/tddmathcheck.test.ts:
+(pass) live tddmathcheck scope --json integration > discovers .tddmc sidecar contracts, contract_globs, and evidence while allowing subjects [3.24ms]
+
+test/shell-parser.test.ts:
+(pass) shell lexer, parser, and unwrap > parses pipes, lists, and redirects cleanly [0.10ms]
+(pass) shell lexer, parser, and unwrap > captures quoted heredoc without lexing python body as shell [0.06ms]
+(pass) shell lexer, parser, and unwrap > extracts inline python heredoc and -c scripts [0.06ms]
+(pass) shell lexer, parser, and unwrap > parses for, while, if, case, and subshell compound blocks [0.37ms]
+(pass) shell lexer, parser, and unwrap > tracks cd across command chains and reverts on cd - [0.05ms]
+(pass) shell lexer, parser, and unwrap > parses command substitutions $(...) and backticks [0.17ms]
+(pass) shell lexer, parser, and unwrap > handles brace groups and find -exec {} without misparsing [0.08ms]
+(pass) shell lexer, parser, and unwrap > never throws on malformed shell syntax and emits E004 [0.13ms]
+
+test/pairs-code.test.ts:
+(pass) single-variable positive/negative pairs for code rules & pragmas > E401: empty catch vs handled catch [1.19ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > E402: as any vs typed assertion [0.64ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > E403: @ts-ignore vs @ts-expect-error (and ignores string literals) [0.65ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > W404: numeric setTimeout >= 500ms warns vs short or signal-driven [0.39ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > W405: oversized file warns vs within limit [0.41ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > E001/E002/E003/W001 pragma diagnostics and cm-next/cm-push/cm-pop [0.84ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > ignores pragma-looking text inside string literals [0.44ms]
+(pass) single-variable positive/negative pairs for code rules & pragmas > Clang severity overrides and hard-error immutability [0.30ms]
+
+test/pty-daemon.test.ts:
+(pass) cm-pty daemon & live debugger integration > supports --prime, --version, and --selftest standalone flags [25.97ms]
+(pass) cm-pty daemon & live debugger integration > auto-spawns shared daemon and runs stateful python REPL with pipe, log, and repro [213.25ms]
+(pass) cm-pty daemon & live debugger integration > drives live gdb session with sentinel prompt and SIGINT interrupt [505.38ms]
+(pass) cm-pty daemon & live debugger integration > drives live pwndbg session and emits @REG_DELTA on step [738.30ms]
+(pass) cm-pty daemon & live debugger integration > detects alternate screen TUI entry cleanly [124.78ms]
+(pass) cm-pty daemon & live debugger integration > supports open --cols and --rows CLI flags [67.76ms]
+(pass) cm-pty daemon & live debugger integration > compiled standalone dist/cm-pty binary works end-to-end [928.73ms]
+
+test/pty-tui.test.ts:
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > encodes symbolic keys in normal and DECCKM app-cursor modes [0.14ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > extracts @SEL, @ALERT, @KEYS, Braille [chart], and splits 2D @PANE grids cleanly [6.12ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > detects primary-screen TUIs (CUP + hide cursor) without ?1049h [0.10ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > drives live ncdu session with @SEL, @TUI_DELTA, screen --full, and key q [275.88ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > drives live htop session with @KEYS, resize, and F10 quit [318.83ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > drives live top (no alt-screen) cleanly [357.16ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > drives live tracexec tui without timing out on high-frequency ticks [423.69ms]
+(pass) cm-pty v1.2 VT100 emulator, key encoder, and 2D TUI pipeline > drives live less and gdb -tui cleanly [410.77ms]
+
+test/pty-sanitize.test.ts:
+(pass) cm-pty 1D sanitization and debugger diff pipeline > strips ANSI, OSC, readline markers, resolves CR/BS, and transliterates to ASCII [0.32ms]
+(pass) cm-pty 1D sanitization and debugger diff pipeline > detects alternate screen enter and exit transitions accurately [0.07ms]
+(pass) cm-pty 1D sanitization and debugger diff pipeline > collapses repeated lines and truncates over budget with log inspection hint [0.21ms]
+(pass) cm-pty 1D sanitization and debugger diff pipeline > compresses pwndbg/gef register panels into high-entropy @REG_DELTA diffs [0.36ms]
+(pass) cm-pty 1D sanitization and debugger diff pipeline > diffs @STACK slots, folds partial @BT frame 0 changes, and parses GEF code:x86:64 [0.11ms]
+(pass) cm-pty 1D sanitization and debugger diff pipeline > resolves debugger profiles automatically with anti-hang flags [0.21ms]
+
+tests/interaction/policy-switch.test.ts:
+(pass) REQ-INT-15: L3 ActivationCertificate switch & byte-identical bypass > activates on valid cert + passing dominance and returns 0B byte-identical bypass on any drift [1.11ms]
+
+tests/interaction/intent-ops.test.ts:
+(pass) REQ-INT-04/09/10: L1 bounded repair (A1), snapshot compose (A5) & scoped args (A6) > A1 repairOnce passes >=30 readonly positives and rejects >=30 veto/write/invalid negatives [0.28ms]
+(pass) REQ-INT-04/09/10: L1 bounded repair (A1), snapshot compose (A5) & scoped args (A6) > A5 fuseRead matches naive filter->slice parity and rejects swapped slice->filter or epoch drift [0.13ms]
+(pass) REQ-INT-04/09/10: L1 bounded repair (A1), snapshot compose (A5) & scoped args (A6) > A6 expand requires unique uncompacted binding and prioritizes explicit arguments [0.05ms]
+
+tests/interaction/oracle.test.ts:
+(pass) REQ-INT-03: independent L5 oracle, Shell AST audit & drift checker > oracle independently validates partition, frame decode, UTF-8 budget & dominance [0.23ms]
+(pass) REQ-INT-03: independent L5 oracle, Shell AST audit & drift checker > Shell AST audit catches real pipelines and emits zero false positives on quotes/heredocs [0.19ms]
+(pass) REQ-INT-03: independent L5 oracle, Shell AST audit & drift checker > drift checker passes incrementally and rejects oracle/host leaks and cycles [78.47ms]
+
+tests/interaction/watch-fsm.test.ts:
+(pass) REQ-INT-06/07: 7-state async watch FSM, write=unknown non-retry, and cancel barrier > forbids write retry in WRITING_UNCONFIRMED and separates silence vs need-input vs EOF [0.13ms]
+(pass) REQ-INT-06/07: 7-state async watch FSM, write=unknown non-retry, and cancel barrier > enforces zero post-cancel sibling commits via CancelBarrier and independent receiver count [0.18ms]
+
+tests/interaction/host-adapters.test.ts:
+(pass) REQ-INT-12: isolated L4 host adapters (direct, async, script) > uncertified adapters produce byte-identical bypass and certified script suppresses child noise [0.41ms]
+
+tests/interaction/codec-roundtrip.test.ts:
+(pass) REQ-INT-08: UTF-8 safe @F codec & pty/sanitize 120B overflow remediation > never exceeds maxBytes on 1B, 40B, 120B, 300B CJK, surrogate pairs, or 8059B single line [0.29ms]
+(pass) REQ-INT-08: UTF-8 safe @F codec & pty/sanitize 120B overflow remediation > fits @F frames strictly within budgetB, escapes @ spoofing, and preserves roundtrip [0.40ms]
+(pass) REQ-INT-08: UTF-8 safe @F codec & pty/sanitize 120B overflow remediation > falls back safely when baseline compacted or epoch drifted, and caps TUI maxBytes [0.18ms]
+
+tests/interaction/base-kernel.test.ts:
+(pass) REQ-INT-01/02/13: L0 scope, ledger & 3-class dominance kernel > enforces ScopeEpoch matching, expiry, permissions, and unique binding [0.05ms]
+(pass) REQ-INT-01/02/13: L0 scope, ledger & 3-class dominance kernel > deduplicates events in EvidenceLedger and preserves unknown TriState [0.10ms]
+(pass) REQ-INT-01/02/13: L0 scope, ledger & 3-class dominance kernel > computes exact n_power80 = 12365 and enforces 3-class dominance [0.16ms]
+
+tests/interaction/release-gate.test.ts:
+(pass) REQ-INT-14/16: L5 full 17-module Dual-DAG drift and release CLI gate > passes strict 17-module drift check with zero errors and zero cycles [52.86ms]
+(pass) REQ-INT-14/16: L5 full 17-module Dual-DAG drift and release CLI gate > executes verify CLI for fv dominance/fallback and live coverage/fallback cleanly [229.61ms]
+
+tests/interaction/plan-layer.test.ts:
+(pass) REQ-INT-11: L2 pure intent planner and minimal-receipt observe framer > intent::stage prepares expanded/repaired/composed candidate with 0 side-effect executions [0.09ms]
+(pass) REQ-INT-11: L2 pure intent planner and minimal-receipt observe framer > observe::frame emits 0 extra bytes on quiet/consumed success and caps hint <= 96 B escaped [0.15ms]
+
+tests/interaction/focus-monotonic.test.ts:
+(pass) REQ-INT-05: monotonic protective focus (S subset.eq T) > preserves head/tail baseline anchors S and recovers middle/namesake FAIL in 18 KiB log [0.38ms]
+(pass) REQ-INT-05: monotonic protective focus (S subset.eq T) > rejects lossy replacement selector that omits any baseline anchor from S [0.06ms]
+
+tests/frontends/erasable-ts-reject.test.ts:
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects runtime enum with deterministic 1-based (line, col) and 0 mutation [1.12ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects runtime const enum with deterministic 1-based (line, col) and 0 mutation [0.21ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects runtime-instantiated namespace with deterministic 1-based (line, col) and 0 mutation [0.38ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects prefix angle-bracket assertion <T>x with deterministic 1-based (line, col) and 0 mutation [0.30ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects constructor parameter property with deterministic 1-based (line, col) and 0 mutation [0.17ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects import = syntax with deterministic 1-based (line, col) and 0 mutation [0.14ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects export = syntax with deterministic 1-based (line, col) and 0 mutation [0.12ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects legacy/Stage-3 @decorator with deterministic 1-based (line, col) and 0 mutation [0.18ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects class auto-accessor with deterministic 1-based (line, col) and 0 mutation [0.10ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects arrow return-type NLTH with deterministic 1-based (line, col) and 0 mutation [0.13ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects async arrow generic NLTH with deterministic 1-based (line, col) and 0 mutation [0.18ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects postfix assertion NLTH before ++ with deterministic 1-based (line, col) and 0 mutation [0.18ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects unparenthesized precedence flip (as) with deterministic 1-based (line, col) and 0 mutation [0.17ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects unparenthesized precedence flip (satisfies) with deterministic 1-based (line, col) and 0 mutation [0.09ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > rejects syntax parse error fails closed with deterministic 1-based (line, col) and 0 mutation [0.04ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > live ./dist/cm emits 0 ExperimentalWarning bytes to stderr [84.62ms]
+(pass) REQ-TS-002: TS1294, QuickJS 3.6.2, NLTH, precedence & stderr warning rejection > live ./dist/cm hook pi (single-shot & --serve) handles pure TS, pure JS, enum E403 coords, and autofix:off [534.64ms]
+
+tests/frontends/erasable-ts.test.ts:
+(pass) REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser > matches nested-compilerOptions ts.transpileModule runtime values in real quickjs-wasi@3.6.2 [42.83ms]
+(pass) REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser > preserves line-1 // @options: header and CR/LF/U+2028/U+2029 terminators with 0 intra-stmt ';' [0.35ms]
+(pass) REQ-TS-001: 4-criterion AST-isomorphic E_blank TS eraser > meets 2-tier warm erasure latency budgets (64 decls & 512 decls) [676.43ms]
+
+tests/core/topology-drift.test.ts:
+(pass) REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & pure L0 witness > real repository satisfies exact E_collapsed(V_spec) == E_spec with 0 cycles & 0 witness->src imports [110.53ms]
+(pass) REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & pure L0 witness > rejects forbidden mod.verify_witness -> src/** import type leak [0.46ms]
+(pass) REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & pure L0 witness > rejects Ce = 4, low cohesion < 0.60, undeclared import, and cross-IPC edge [0.48ms]
+(pass) REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & pure L0 witness > rejects dynamic import()/require()/ImportTypeNode leaks and scatter=3 [0.61ms]
+(pass) REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & pure L0 witness > detects a single non-admitted classification flip via verifyPartitionSnapshot [0.15ms]
+
+tests/core/autofix-redlines.test.ts:
+(pass) REQ-FIX-002: safety redline non-escape, sd/sed @RO parity, and W204 manual policy > never auto-mutates or allows co-existing R_safety + {E106, W203} [2.19ms]
+(pass) REQ-FIX-002: safety redline non-escape, sd/sed @RO parity, and W204 manual policy > enforces identical @RO boundaries on sed -i and sd across protected, allowed, and mixed files [1.20ms]
+(pass) REQ-FIX-002: safety redline non-escape, sd/sed @RO parity, and W204 manual policy > never auto-mutates W204 and respects strict/soft/exempt policies [0.39ms]
+(pass) REQ-FIX-002: safety redline non-escape, sd/sed @RO parity, and W204 manual policy > blocks symlink '..' escape into @RO (sed -i & sd) and rejects explicit invalid cwd [0.95ms]
+
+tests/core/codemode-pragma.test.ts:
+(pass) outer codemode JS/TS cm-allow / cm-next pragmas > exempts W203/W204 across Promise.allSettled and returns exemptCodes on allow [1.67ms]
+(pass) outer codemode JS/TS cm-allow / cm-next pragmas > supports block comments and line-scoped cm-next [0.35ms]
+(pass) outer codemode JS/TS cm-allow / cm-next pragmas > ignores spoofed pragmas inside strings and template literals [0.40ms]
+(pass) outer codemode JS/TS cm-allow / cm-next pragmas > fails closed on missing reason, non-exemptable codes, malformed syntax, and strict mode [1.28ms]
+(pass) outer codemode JS/TS cm-allow / cm-next pragmas > emits JS comment exempt hint for codemode and shell comment exempt hint for bash [0.28ms]
+
+tests/core/autofix-shell.test.ts:
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > hardens multi-line makeSpan and ANSI-C $'...' escape decoding [0.27ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > rewrites admissible sed -> sd preserving apostrophe quoting and trailing # comment [0.48ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > rewrites admissible grep -> rg --no-config --encoding=none --color=never --no-heading [0.93ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > rejects multi-line, ANSI-C, globs, symlinks, NUL-without--a, and Turkic locales [0.30ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > admits positional E106 script --help & rustc --print and rejects leading # / SHELLOPTS [0.54ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > defers file-state W203 in Layer-1 codemode while applying TS erasure + static E106 [1.50ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > applyDisjointPatches splices right-to-left and rejects overlap [0.06ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > Finding 03/04/05/14: symlink '..', tab dispatch, wrapper/info flags, static W203, shadowed tools, ANSI-C UTF-8 [2.30ms]
+(pass) REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral > handles ${...} parameter expansion with pipes/quotes and single-pipeline compound E106 [0.67ms]
+
+tests/core/autofix-oracles-pty.test.ts:
+(pass) REQ-VER-002: pipe+PTY dual-transport, QuickJS, shfmt & 2-line Bash set-- oracles > verifies 2-line Bash raw-lexeme argv oracle on static fixture [1.21ms]
+(pass) REQ-VER-002: pipe+PTY dual-transport, QuickJS, shfmt & 2-line Bash set-- oracles > verifies QuickJS 3.6.2 vs nested-compilerOptions ts.transpileModule parity [24.24ms]
+(pass) REQ-VER-002: pipe+PTY dual-transport, QuickJS, shfmt & 2-line Bash set-- oracles > verifies bash -n and /usr/bin/shfmt syntax oracles [6.46ms]
+(pass) REQ-VER-002: pipe+PTY dual-transport, QuickJS, shfmt & 2-line Bash set-- oracles > verifies >=12 W203, >=24 pipe+PTY grep/rg combos, >=4 E106, and >=32 negatives with 0 diffs [554.50ms]
+
+tests/core/fv-z3-runner.test.ts:
+(pass) REQ-FV-001: fail-closed Z3 SMT-LIB2 proof runner > lexes top-level (check-sat) ignoring comments, strings, and quoted symbols [0.20ms]
+(pass) REQ-FV-001: fail-closed Z3 SMT-LIB2 proof runner > accepts valid single- and multi-query unsat proofs via API and CLI [19.68ms]
+(pass) REQ-FV-001: fail-closed Z3 SMT-LIB2 proof runner > rejects all 7 branch-hitting failure modes with exact reason codes [15.83ms]
+
+tests/rules/tool-priority-daily.test.ts:
+(pass) tool-priority daily structured-text and tilde quoting fixes > allows real Clash YAML codemode query with yq + full-text regex rg [0.80ms]
+(pass) tool-priority daily structured-text and tilde quoting fixes > allows regex, literal, case-insensitive, context, comment, and URL rg on text structured files [0.49ms]
+(pass) tool-priority daily structured-text and tilde quoting fixes > suppresses redundant W204 only for modern co-invoked tools, not spoofing or legacy grep [0.11ms]
+(pass) tool-priority daily structured-text and tilde quoting fixes > preserves POSIX tilde expansion in quoteShellArg and quotePosixArg [1.33ms]
+
+tests/pi/pty/cm-pty.test.ts:
+(pass) REQ-TIME-003: cm_pty step timeout defaults & ceiling > decouples daily 300s ceiling from optional eval cap and preserves profile/read defaults [0.51ms]
+(pass) REQ-TIME-003: cm_pty step timeout defaults & ceiling > returns incremental buffered output with timedOut=true on step deadline expiry [252.48ms]
+(pass) REQ-TIME-003: cm_pty step timeout defaults & ceiling > normalizes single-integer lines N to 1-N on screen/log and rejects invalid ranges [0.18ms]
+
+tests/pi/router/tool-router.test.ts:
+(pass) tool-router daily CLI safety and routing precision > ignores quoted multiline strings and heredocs that mention TUI or debugger names [0.52ms]
+(pass) tool-router daily CLI safety and routing precision > only treats python -i before script target as interactive [0.10ms]
+(pass) tool-router daily CLI safety and routing precision > allows non-interactive TUI flags, subcommands, and piped pagers while routing interactive TUIs [0.20ms]
+
+tests/pi/gate/net-gate.test.ts:
+(pass) REQ-NET-002: pre-exec offline net gate > blocks apt-get and apt runtime network operations with r2/wheels fix [0.21ms]
+(pass) REQ-NET-002: pre-exec offline net gate > allows apt-get install --no-download for local cached debs [0.02ms]
+(pass) REQ-NET-002: pre-exec offline net gate > blocks networked pip install and allows --no-index --find-links=/opt/wheels [0.29ms]
+(pass) REQ-NET-002: pre-exec offline net gate > blocks external downloads from all 7 forbidden domains and permits loopback/challenge [0.17ms]
+(pass) REQ-NET-002: pre-exec offline net gate > localMirror mode permits bare apt/pip from local SSD mirror while blocking remote flags and domains [0.11ms]
+(pass) isOfflineNetGateEnabled opt-in gating > defaults off for daily host usage [0.03ms]
+(pass) isOfflineNetGateEnabled opt-in gating > enables via explicit env opt-in when CLI flag is unset [0.02ms]
+(pass) isOfflineNetGateEnabled opt-in gating > disables via explicit env opt-out
+(pass) isOfflineNetGateEnabled opt-in gating > respects explicit CLI flag override over env [0.01ms]
+
+tests/pi/gate/hook-server-fail-closed.test.ts:
+(pass) REQ-HOOK-002: single-shot & --serve fail-closed HOOK_INTERNAL parity > single-shot and --serve identically deny all malformed/invalid payloads with HOOK_INTERNAL [1320.75ms]
+(pass) REQ-HOOK-002: single-shot & --serve fail-closed HOOK_INTERNAL parity > valid non-gated tool request ('read') continues to return allow [187.78ms]
+(pass) REQ-HOOK-002: single-shot & --serve fail-closed HOOK_INTERNAL parity > evaluatePiHookInputAsync fails closed when readonlyExec returns non-zero [6.08ms]
+(pass) REQ-HOOK-002: single-shot & --serve fail-closed HOOK_INTERNAL parity > blank line on --serve returns fail-closed HOOK_INTERNAL line [92.93ms]
+
+tests/pi/gate/hook-client-fail-closed.test.ts:
+(pass) REQ-HOOK-003: client fail-closed IPC, <=1ms bad-line cleanup & per-ChildProcess isolation > rejects malformed/missing-id/invalid-decision/invalid-rewrite lines [0.30ms]
+(pass) REQ-HOOK-003: client fail-closed IPC, <=1ms bad-line cleanup & per-ChildProcess isolation > missing binary and immediate /usr/bin/false exit fail closed within <= 50ms e2e [4.95ms]
+(pass) REQ-HOOK-003: client fail-closed IPC, <=1ms bad-line cleanup & per-ChildProcess isolation > bad stdout line flushes pending deny in <= 1.0ms with zero input mutation [91.03ms]
+(pass) REQ-HOOK-003: client fail-closed IPC, <=1ms bad-line cleanup & per-ChildProcess isolation > rejects blank line, duplicate/unknown id, wrong rewrite key, and rewrite under autofix=off [2.27ms]
+
+tests/pi/gate/hook-autofix.test.ts:
+(pass) REQ-HOOK-001: policy.autofix defaults, transactional writeback, net/PTY & RPC quantiles > stateless CLI defaults omitted autofix to 'off', Pi extension defaults to 'on' [0.58ms]
+(pass) REQ-HOOK-001: policy.autofix defaults, transactional writeback, net/PTY & RPC quantiles > commits transactional single-key writeback across command/cmd/CommandLine and cleans exemptions [208.38ms]
+(pass) REQ-HOOK-001: policy.autofix defaults, transactional writeback, net/PTY & RPC quantiles > preserves CLI/ENV autofix=off across restoreFromBranch and rejects invalid write/edit paths without @RO [0.64ms]
+(pass) REQ-HOOK-001: policy.autofix defaults, transactional writeback, net/PTY & RPC quantiles > toolGate='off' + autofix='on' never blocks warn-only W203/W204 while still erasing TS and fixing E106 [2.98ms]
+
+ 167 pass
+ 0 fail
+ 27466 expect() calls
+Ran 167 tests across 36 files. [10.68s]
+[check] declaration & fix verbatim parity (bun run scripts/verify/declarations/run.ts)
+verify-declarations: ok (cm_pty_param_pairs=278, gate_checks=34, cm_pty_output_fields=32, live_routes=12, live_w203_fixes=18)
+[check] cm --version matches 0.3.0
+[check] cm-pty --version matches 0.3.0
+[check] actionlint (.github/workflows)
+[check] gitleaks protect --staged --no-banner
+[90m6:26PM[0m [32mINF[0m [1m0 commits scanned.[0m
+[90m6:26PM[0m [32mINF[0m [1mscanned ~937 bytes (937 bytes) in 12.3ms[0m
+[90m6:26PM[0m [32mINF[0m [1mno leaks found[0m
+check: ok (version 0.3.0)
+@STATE PASS check=all rows=11 tasks=1
+@ACTION DONE | Static coherence checks passed.
+@STATE PASS profile=local run=run-hoevyZ tasks=1/1 cases=64/64
+@RULE  Edit @RW only. @RO and pins are human-owned; never bypass policy.
+@DAG   acyclic=yes nodes=109 generator=ts-import
+@RW    (see globs) (globs: !**/*.spec.* !**/*.test.* !test/** !tests/** src/**/*.ts)
+@RO    .tddmc/** package.json test/**/*.test.ts tsconfig.json
+@ACTION DONE | Gate passed. Report completion.

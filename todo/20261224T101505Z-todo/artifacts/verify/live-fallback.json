@@ -1,0 +1,23 @@
+{
+  "tier": "live",
+  "slug": "fallback",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:26:46.862Z",
+  "details": {
+    "dominance": {
+      "ok": true,
+      "improvingBehaviorIds": [
+        "verified-domain:beh_gain"
+      ],
+      "reason": "3-class dominance satisfied across all domains"
+    },
+    "raw": {
+      "steps": [
+        {
+          "cmd": "bun test tests/interaction/policy-switch.test.ts",
+          "ok": true
+        }
+      ]
+    }
+  }
+}

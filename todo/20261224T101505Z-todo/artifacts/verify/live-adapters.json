@@ -1,0 +1,27 @@
+{
+  "tier": "live",
+  "slug": "adapters",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:56.858Z",
+  "details": {
+    "dominance": {
+      "ok": true,
+      "improvingBehaviorIds": [
+        "verified-domain:beh_gain"
+      ],
+      "reason": "3-class dominance satisfied across all domains"
+    },
+    "raw": {
+      "steps": [
+        {
+          "cmd": "bun test tests/interaction/host-adapters.test.ts",
+          "ok": true
+        },
+        {
+          "cmd": "./dist/cm lint src/interaction/host --strict",
+          "ok": true
+        }
+      ]
+    }
+  }
+}

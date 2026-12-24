@@ -1,0 +1,27 @@
+{
+  "tier": "live",
+  "slug": "coverage",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.589Z",
+  "details": {
+    "dominance": {
+      "ok": true,
+      "improvingBehaviorIds": [
+        "verified-domain:beh_gain"
+      ],
+      "reason": "3-class dominance satisfied across all domains"
+    },
+    "raw": {
+      "steps": [
+        {
+          "cmd": "bun scripts/verify/interaction/oracle.ts --self-verify",
+          "ok": true
+        },
+        {
+          "cmd": "bun test tests/interaction/base-kernel.test.ts",
+          "ok": true
+        }
+      ]
+    }
+  }
+}

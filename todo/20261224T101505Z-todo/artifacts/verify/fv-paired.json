@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "paired",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.377Z",
+  "details": [
+    {
+      "z3": "base-dominance.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/base-dominance.smt2\",\"expectedUnsat\":5,\"lexedQueries\":5,\"outputs\":[\"unsat\",\"unsat\",\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

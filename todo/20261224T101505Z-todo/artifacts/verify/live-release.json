@@ -1,0 +1,123 @@
+{
+  "tier": "live",
+  "slug": "release",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:26:14.378Z",
+  "details": {
+    "dominance": {
+      "ok": true,
+      "improvingBehaviorIds": [
+        "verified-domain:beh_gain"
+      ],
+      "reason": "3-class dominance satisfied across all domains"
+    },
+    "raw": {
+      "steps": [
+        {
+          "cmd": "bun scripts/verify/interaction/drift-check.ts",
+          "ok": true
+        },
+        {
+          "cmd": "./dist/cm --selftest",
+          "ok": true
+        },
+        {
+          "cmd": "./dist/cm-pty --selftest",
+          "ok": true
+        },
+        {
+          "cmd": "bun test tests/interaction/base-kernel.test.ts tests/interaction/policy-switch.test.ts",
+          "ok": true
+        },
+        {
+          "cmd": "gpu-harness:w6800+cpu-4cell",
+          "ok": true
+        }
+      ],
+      "gpu": {
+        "ok": true,
+        "tsUtc": "2026-12-24T10:26:14.378Z",
+        "gpuEndpoint": "http://127.0.0.1:55031",
+        "cpuEndpoint": "http://127.0.0.1:8082",
+        "drmBefore": {
+          "pidFound": true,
+          "drmEngineComputeNs": 37519992046331,
+          "drmMemoryVramBytes": 29883113472,
+          "drmMemoryGttBytes": 1078874112
+        },
+        "drmAfter": {
+          "pidFound": true,
+          "drmEngineComputeNs": 37524870038114,
+          "drmMemoryVramBytes": 29883113472,
+          "drmMemoryGttBytes": 1078874112
+        },
+        "drmComputeDeltaNs": 4877991783,
+        "pairedKvProbe": [
+          {
+            "modelId": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+            "promptTokens": 86,
+            "cacheHitTokens": 0,
+            "idTask": -1,
+            "marginOpenMinusNew": null,
+            "wallMs": 426,
+            "answer": "OPEN pkgC/test_2.py:55"
+          },
+          {
+            "modelId": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+            "promptTokens": 75,
+            "cacheHitTokens": 0,
+            "idTask": -1,
+            "marginOpenMinusNew": null,
+            "wallMs": 380,
+            "answer": "NONE"
+          }
+        ],
+        "longLogRollout": {
+          "headTailPass": 1,
+          "headTailPlusDeltaPass": 3,
+          "headTailTotal": 3,
+          "avgPromptTokensHeadTail": 302,
+          "avgPromptTokensDelta": 312,
+          "avgWallMsHeadTail": 528,
+          "avgWallMsDelta": 576
+        },
+        "fourCellMatrix": [
+          {
+            "hostProtocol": "direct-short",
+            "modelLabel": "Qwen4-35B-A3B (W6800)",
+            "passed": 1,
+            "total": 2,
+            "avgWallMs": 388
+          },
+          {
+            "hostProtocol": "delta-focused",
+            "modelLabel": "Qwen4-35B-A3B (W6800)",
+            "passed": 2,
+            "total": 2,
+            "avgWallMs": 401
+          },
+          {
+            "hostProtocol": "direct-short",
+            "modelLabel": "Qwen3-0.6B-Q8_0 (CPU)",
+            "passed": 1,
+            "total": 2,
+            "avgWallMs": 81
+          },
+          {
+            "hostProtocol": "delta-focused",
+            "modelLabel": "Qwen3-0.6B-Q8_0 (CPU)",
+            "passed": 1,
+            "total": 2,
+            "avgWallMs": 84
+          }
+        ],
+        "deltaTokensPerTask": [
+          -1,
+          -1,
+          0
+        ],
+        "reason": "W6800 GPU & CPU 4-cell confirmation and 18KiB delta rollout passed"
+      }
+    }
+  }
+}

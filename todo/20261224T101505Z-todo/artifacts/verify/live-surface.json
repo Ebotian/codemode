@@ -1,0 +1,23 @@
+{
+  "tier": "live",
+  "slug": "surface",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:56.749Z",
+  "details": {
+    "dominance": {
+      "ok": true,
+      "improvingBehaviorIds": [
+        "verified-domain:beh_gain"
+      ],
+      "reason": "3-class dominance satisfied across all domains"
+    },
+    "raw": {
+      "steps": [
+        {
+          "cmd": "bun test tests/interaction/plan-layer.test.ts",
+          "ok": true
+        }
+      ]
+    }
+  }
+}

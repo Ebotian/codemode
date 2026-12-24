@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "split",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:25:47.027Z",
+  "details": [
+    {
+      "z3": "oracle-partition.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/oracle-partition.smt2\",\"expectedUnsat\":3,\"lexedQueries\":3,\"outputs\":[\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}

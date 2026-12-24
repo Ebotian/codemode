@@ -1,0 +1,13 @@
+{
+  "tier": "fv",
+  "slug": "fallback",
+  "ok": true,
+  "tsUtc": "2026-12-24T10:26:46.844Z",
+  "details": [
+    {
+      "z3": "switch-cert.smt2",
+      "ok": true,
+      "stdout": "{\"ok\":true,\"filePath\":\"/home/ebt/codemode/scripts/verify/interaction/fv/switch-cert.smt2\",\"expectedUnsat\":3,\"lexedQueries\":3,\"outputs\":[\"unsat\",\"unsat\",\"unsat\"],\"exitCode\":0}"
+    }
+  ]
+}
