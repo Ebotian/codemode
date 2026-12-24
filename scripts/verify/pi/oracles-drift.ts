@@ -282,7 +282,7 @@ function findSccCycles(nodes: readonly string[], adj: Map<string, readonly strin
 
 export function runTopologyDriftCheck(rootDir: string): TopologyDriftReport {
   const errors: string[] = [];
-  const topoPath = path.join(rootDir, "20261223T053456Z-todo/spec/30-topology.typ");
+  const topoPath = path.join(rootDir, "todo/20261223T053456Z-todo/spec/30-topology.typ");
   const specMods = parseSpecModules(topoPath);
   const pathToMod = new Map<string, SpecModuleDef>();
   for (const m of specMods) {
@@ -387,7 +387,7 @@ export function runTopologyDriftCheck(rootDir: string): TopologyDriftReport {
     );
   }
 
-  const reqPath = path.join(rootDir, "20261223T053456Z-todo/spec/40-requirements.typ");
+  const reqPath = path.join(rootDir, "todo/20261223T053456Z-todo/spec/40-requirements.typ");
   const maxScatter = parseSpecScatter(reqPath);
   if (maxScatter > 2) {
     errors.push(`scatter limit violated (${maxScatter} > 2)`);

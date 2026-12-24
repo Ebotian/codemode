@@ -10,7 +10,7 @@ const SCRATCH = resolveTmpBase();
 function withSyntheticRepo(fn: (dir: string) => void): void {
   const dir = mkdtempSync(path.join(SCRATCH, "topo-neg-"));
   try {
-    mkdirSync(path.join(dir, "20261223T053456Z-todo/spec"), { recursive: true });
+    mkdirSync(path.join(dir, "todo/20261223T053456Z-todo/spec"), { recursive: true });
     mkdirSync(path.join(dir, "src"), { recursive: true });
     mkdirSync(path.join(dir, "scripts"), { recursive: true });
     mkdirSync(path.join(dir, "integrations/pi/codemode/src"), { recursive: true });
@@ -37,7 +37,7 @@ describe("REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & 
   test("rejects forbidden mod.verify_witness -> src/** import type leak", () => {
     withSyntheticRepo((dir) => {
       writeFileSync(
-        path.join(dir, "20261223T053456Z-todo/spec/30-topology.typ"),
+        path.join(dir, "todo/20261223T053456Z-todo/spec/30-topology.typ"),
         '#module(id: "mod.verify_witness", layer: "L0", path: "scripts/w.ts", deps: (), fns: ((name: "f", deps: ()),))\n',
       );
       writeFileSync(path.join(dir, "src/leak.ts"), "export const x = 1;\n");
@@ -54,7 +54,7 @@ describe("REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & 
   test("rejects Ce = 4, low cohesion < 0.60, undeclared import, and cross-IPC edge", () => {
     withSyntheticRepo((dir) => {
       writeFileSync(
-        path.join(dir, "20261223T053456Z-todo/spec/30-topology.typ"),
+        path.join(dir, "todo/20261223T053456Z-todo/spec/30-topology.typ"),
         [
           '#module(id: "mod.a", layer: "L0", path: "src/a.ts", deps: (), fns: ((name: "fa", deps: ()),))',
           '#module(id: "mod.b", layer: "L0", path: "src/b.ts", deps: (), fns: ((name: "fb", deps: ()),))',
@@ -90,11 +90,11 @@ describe("REQ-TOP-001: 11-module AST drift, Ce<=3, cohesion>=0.60, acyclicity & 
   test("rejects dynamic import()/require()/ImportTypeNode leaks and scatter=3", () => {
     withSyntheticRepo((dir) => {
       writeFileSync(
-        path.join(dir, "20261223T053456Z-todo/spec/30-topology.typ"),
+        path.join(dir, "todo/20261223T053456Z-todo/spec/30-topology.typ"),
         '#module(id: "mod.verify_witness", layer: "L0", path: "scripts/w.ts", deps: (), fns: ((name: "f", deps: ()),))\n',
       );
       writeFileSync(
-        path.join(dir, "20261223T053456Z-todo/spec/40-requirements.typ"),
+        path.join(dir, "todo/20261223T053456Z-todo/spec/40-requirements.typ"),
         '#req(id: "REQ-X", owners: ("mod.a", "mod.b", "mod.c"))\n',
       );
       for (const n of ["leak1", "leak2", "leak3"]) {

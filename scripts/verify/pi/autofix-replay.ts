@@ -36,7 +36,7 @@ import { verifyAuthorizedRewritePreservation } from "./rewrite-witness.ts";
 export type { FrozenManifest, ManifestAdmittedCall, ManifestSession };
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../..");
-const MANIFEST_DIR = path.join(REPO_ROOT, "20261223T053456Z-todo/scratch");
+const MANIFEST_DIR = path.join(REPO_ROOT, "todo/20261223T053456Z-todo/scratch");
 const MANIFEST_PATH = path.join(MANIFEST_DIR, "frozen-baseline-manifest.json");
 const SESSIONS_ROOT = path.join(os.homedir(), ".pi/agent/sessions");
 const GATED_NAMES = new Set(["bash", "codemode", "write", "edit"]);
