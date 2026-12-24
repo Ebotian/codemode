@@ -1,3 +1,5 @@
+import type { ScopeEpoch } from "../../interaction/base/scope.ts";
+import { nextEvent, type WatchFsmState } from "../../interaction/ops/watch.ts";
 import { renderScreenSlice } from "../cli/format.ts";
 import { compressDebuggerOutput, type DebuggerSnapshot } from "../diff-debugger.ts";
 import { type ResolvedProfile, resolveExpectRegex } from "../profiles.ts";
@@ -358,6 +360,44 @@ export function executeStreamDeltaStep(params: {
     nextDebuggerSnapshot: nextSnapshot,
     nextState,
   };
+}
+
+export function deriveWatchStateForStep(params: {
+  readonly jobId: string;
+  readonly state: WatchFsmState;
+  readonly timedOut: boolean;
+  readonly exited: boolean;
+  readonly exitCode: number | null;
+  readonly scope: ScopeEpoch;
+  readonly nowUtc: string;
+}): { readonly nextState: WatchFsmState; readonly statusHint: string } {
+  const event = params.exited
+    ? params.exitCode === 0
+      ? "EXIT_OK"
+      : params.exitCode !== null
+        ? "EXIT_ERR"
+        : "EOF"
+    : params.timedOut
+      ? "SILENCE_TIMEOUT"
+      : "PROGRESS_BYTES";
+  const tr = nextEvent(
+    {
+      jobId: params.jobId,
+      batchId: params.jobId,
+      state: params.state,
+      eventSeq: 1,
+      activeScope: params.scope,
+      expectedScope: {
+        scopeId: params.scope.scopeId,
+        actor: params.scope.actor,
+        cwd: params.scope.cwd,
+        epoch: params.scope.epoch,
+      },
+      nowUtc: params.nowUtc,
+    },
+    event,
+  );
+  return { nextState: tr.nextState, statusHint: tr.statusHint };
 }
 
 export function buildStreamStepResponse(params: {

@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
+import { CancelBarrier } from "../../interaction/ops/watch.ts";
 import type { ResolvedProfile } from "../profiles.ts";
 import type {
   LogResponse,
@@ -341,6 +342,18 @@ export function spawnPtyProcess(opts: {
     opts.onExited(code);
   });
   return { terminal, proc };
+}
+
+export class SessionCancelFence {
+  private readonly barrier = new CancelBarrier();
+
+  cancelBatch(batchId: string): void {
+    this.barrier.cancel(batchId);
+  }
+
+  canCommitHandle(batchId: string, handleId: string): boolean {
+    return this.barrier.tryCommitSibling(batchId, handleId);
+  }
 }
 
 export function buildSessionSummary(params: {
