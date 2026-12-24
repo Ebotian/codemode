@@ -214,15 +214,33 @@ export function checkAdmissibleW203(raw: string, opts: W203AdmitOptions): W203Ad
   return { admissible: false, reason: "command family not auto-rewritable" };
 }
 
-function unwrapSingleForegroundRoot(root: ShellNode | null): ShellNode | null {
-  let cur = root;
-  while (cur !== null && cur.kind === "list") {
-    if (cur.items.length !== 1) return null;
-    const only = cur.items[0];
-    if (only === undefined || only.op === "&") return null;
-    cur = only.node;
-  }
-  return cur;
+function collectSinglePipelineList(root: ShellNode | null): {
+  readonly ok: boolean;
+  readonly items: readonly ShellNode[];
+  readonly reason?: string;
+} {
+  if (root === null) return { ok: false, items: [], reason: "empty shell command" };
+  const items: ShellNode[] = [];
+  const walk = (node: ShellNode): string | null => {
+    if (node.kind === "list") {
+      for (const item of node.items) {
+        if (item.op === "&" || item.op === "||") {
+          return `unsupported list operator '${item.op}' for E106 prefix`;
+        }
+        const err = walk(item.node);
+        if (err !== null) return err;
+      }
+      return null;
+    }
+    if (node.kind === "simple" || node.kind === "pipeline") {
+      items.push(node);
+      return null;
+    }
+    return "contains compound construct";
+  };
+  const err = walk(root);
+  if (err !== null) return { ok: false, items: [], reason: err };
+  return { ok: true, items };
 }
 
 function hasDisallowedStageHead(
@@ -285,21 +303,41 @@ export function checkSinglePipelineE106Scope(
   const globalErr = checkGlobalPreconditions(raw, parsed.issues.length, parsed.root);
   if (globalErr !== null) return { admissible: false, reason: globalErr };
 
-  const root = unwrapSingleForegroundRoot(parsed.root);
-  if (root === null || root.kind !== "pipeline" || root.negated || root.commands.length < 2) {
-    return { admissible: false, reason: "not a standalone foreground non-negated pipeline" };
+  const collected = collectSinglePipelineList(parsed.root);
+  if (!collected.ok) {
+    return { admissible: false, reason: collected.reason ?? "inadmissible E106 list structure" };
   }
-  for (const stage of root.commands) {
-    if (stage.kind !== "simple") {
-      return { admissible: false, reason: "pipeline stage is not a simple command" };
+  let pipelineCount = 0;
+  for (const item of collected.items) {
+    if (item.kind === "simple") {
+      const badHead = hasDisallowedStageHead(item.words);
+      if (badHead !== null) {
+        return {
+          admissible: false,
+          reason: `command uses option/reflection head '${badHead}'`,
+        };
+      }
+      continue;
     }
-    const badHead = hasDisallowedStageHead(stage.words);
-    if (badHead !== null) {
-      return {
-        admissible: false,
-        reason: `pipeline stage uses option/reflection head '${badHead}'`,
-      };
+    if (item.kind !== "pipeline" || item.negated || item.commands.length < 2) {
+      return { admissible: false, reason: "not a standalone foreground non-negated pipeline" };
     }
+    pipelineCount++;
+    for (const stage of item.commands) {
+      if (stage.kind !== "simple") {
+        return { admissible: false, reason: "pipeline stage is not a simple command" };
+      }
+      const badHead = hasDisallowedStageHead(stage.words);
+      if (badHead !== null) {
+        return {
+          admissible: false,
+          reason: `pipeline stage uses option/reflection head '${badHead}'`,
+        };
+      }
+    }
+  }
+  if (pipelineCount !== 1) {
+    return { admissible: false, reason: "requires exactly one foreground non-negated pipeline" };
   }
   return { admissible: true, replacement: `set -o pipefail; ${raw}` };
 }

@@ -444,6 +444,11 @@ export function evaluateShellHygiene(
       const notes = cmd.followedByAnd
         ? ["downstream '&&' will execute even if upstream fails because pipefail is off"]
         : ["pipeline exit code reflects the downstream pager, masking upstream failures"];
+      const trimmed = fullCommand.trim();
+      const fixText =
+        trimmed.includes("\n") || trimmed.length > 120
+          ? "prefix command with 'set -o pipefail; ' (or wrap pipeline as '(set -o pipefail; <cmd> | head/tail/tee)')"
+          : `set -o pipefail; ${trimmed}`;
       diagnostics.push({
         code: "E106",
         severity: "error",
@@ -451,7 +456,7 @@ export function evaluateShellHygiene(
         message: `pipeline masks exit code of '${cmd.commandName}' without pipefail`,
         snippet: `${cmd.commandName} ... | head/tail/tee`,
         notes,
-        fix: `set -o pipefail; ${fullCommand.trim()}`,
+        fix: fixText,
         repro: getRepro(),
       });
     }

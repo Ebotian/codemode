@@ -3,100 +3,14 @@ import type { CommandSubst, Word } from "../ast.ts";
 import {
   advance,
   atEof,
-  decodeAnsiCBytes,
   type LexCursor,
   makeSpan,
   peek,
-  pushUtf8Text,
-  SINGLE_ESC_BYTES,
-  scanHexRun,
   skipHeredocInsideSubst,
 } from "./cursor.ts";
+import { readDollarSingleQuoted, readSingleQuoted, scanBacktickSubst } from "./simple-quotes.ts";
 
 const WORD_BREAK_CHARS = new Set([" ", "\t", "\r", "\n", ";", "&", "|", "(", ")", "<", ">"]);
-
-function readSingleQuoted(c: LexCursor): { readonly raw: string; readonly value: string } {
-  const startLine = c.line;
-  const startCol = c.col;
-  let raw = advance(c);
-  let value = "";
-  while (!atEof(c)) {
-    const ch = advance(c);
-    raw += ch;
-    if (ch === "'") {
-      return { raw, value };
-    }
-    value += ch;
-  }
-  c.issues.push({
-    code: "E004",
-    message: "unterminated single-quoted string",
-    span: makeSpan(c, startLine, startCol, c.line, c.col),
-    snippet: raw,
-  });
-  return { raw, value };
-}
-
-function readDollarSingleQuoted(c: LexCursor): {
-  readonly raw: string;
-  readonly value: string;
-  readonly lossy: boolean;
-} {
-  const startLine = c.line;
-  const startCol = c.col;
-  let raw = advance(c) + advance(c);
-  const bytes: number[] = [];
-  while (!atEof(c)) {
-    const ch = advance(c);
-    raw += ch;
-    if (ch === "'") {
-      return { raw, ...decodeAnsiCBytes(bytes) };
-    }
-    if (ch !== "\\") {
-      pushUtf8Text(bytes, ch);
-      continue;
-    }
-    if (atEof(c)) break;
-    const esc = advance(c);
-    raw += esc;
-    const simple = SINGLE_ESC_BYTES[esc];
-    if (simple !== undefined) {
-      bytes.push(simple);
-    } else if (esc === "x") {
-      const h = scanHexRun(c, 2);
-      raw += h.raw;
-      if (h.hex.length > 0) bytes.push(Number.parseInt(h.hex, 16) & 0xff);
-      else pushUtf8Text(bytes, "\\x");
-    } else if (esc === "u" || esc === "U") {
-      const h = scanHexRun(c, esc === "u" ? 4 : 8);
-      raw += h.raw;
-      const cp = h.hex.length > 0 ? Number.parseInt(h.hex, 16) : -1;
-      if (cp >= 0 && cp <= 0x10ffff) pushUtf8Text(bytes, String.fromCodePoint(cp));
-      else pushUtf8Text(bytes, `\\${esc}${h.hex}`);
-    } else if (esc === "c" && !atEof(c)) {
-      const ctrl = advance(c);
-      raw += ctrl;
-      bytes.push(ctrl.charCodeAt(0) & 0x1f);
-    } else if (/[0-7]/.test(esc)) {
-      let oct = esc;
-      for (let k = 0; k < 2 && /[0-7]/.test(peek(c)); k++) {
-        const d = advance(c);
-        raw += d;
-        oct += d;
-      }
-      bytes.push(Number.parseInt(oct, 8) & 0xff);
-    } else {
-      pushUtf8Text(bytes, `\\${esc}`);
-    }
-  }
-  c.issues.push({
-    code: "E004",
-    message: "unterminated $'...' string",
-    span: makeSpan(c, startLine, startCol, c.line, c.col),
-    snippet: raw,
-  });
-  return { raw, ...decodeAnsiCBytes(bytes) };
-}
 
 function scanCommandSubst(c: LexCursor): {
   readonly raw: string;
@@ -241,40 +155,84 @@ function scanArithSubst(c: LexCursor, substs: CommandSubst[]): { readonly raw: s
   return { raw };
 }
 
-function scanBacktickSubst(c: LexCursor): {
-  readonly raw: string;
-  readonly inner: string;
-  readonly span: SourceSpan;
-} {
+function scanParamSubst(
+  c: LexCursor,
+  substs: CommandSubst[],
+  inOuterDoubleQuotes: boolean,
+): { readonly raw: string } {
   const startLine = c.line;
   const startCol = c.col;
-  let raw = advance(c);
-  let inner = "";
-  let closed = false;
-  while (!atEof(c)) {
-    const ch = advance(c);
-    raw += ch;
-    if (ch === "\\" && !atEof(c)) {
-      const next = advance(c);
-      raw += next;
-      inner += next === "`" || next === "$" || next === "\\" ? next : ch + next;
+  let raw = advance(c) + advance(c);
+  let depth = 1;
+  let inSingle = false;
+  let inDouble = false;
+
+  while (!atEof(c) && depth > 0) {
+    const ch = peek(c);
+    if (inSingle) {
+      raw += advance(c);
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (ch === "\\") {
+      raw += advance(c);
+      if (!atEof(c)) raw += advance(c);
+      continue;
+    }
+    if (ch === "$" && peek(c, 1) === "{") {
+      raw += advance(c) + advance(c);
+      depth++;
+      continue;
+    }
+    if (ch === "$" && peek(c, 1) === "(" && peek(c, 2) === "(") {
+      const arith = scanArithSubst(c, substs);
+      raw += arith.raw;
+      continue;
+    }
+    if (ch === "$" && peek(c, 1) === "(" && peek(c, 2) !== "(") {
+      const sub = scanCommandSubst(c);
+      raw += sub.raw;
+      substs.push({ raw: sub.inner, span: sub.span });
       continue;
     }
     if (ch === "`") {
-      closed = true;
-      break;
+      const sub = scanBacktickSubst(c);
+      raw += sub.raw;
+      substs.push({ raw: sub.inner, span: sub.span });
+      continue;
     }
-    inner += ch;
+    if (!inDouble && !inOuterDoubleQuotes && ch === "$" && peek(c, 1) === "'") {
+      const dsq = readDollarSingleQuoted(c);
+      raw += dsq.raw;
+      continue;
+    }
+    if (!inDouble && !inOuterDoubleQuotes && ch === "'") {
+      inSingle = true;
+      raw += advance(c);
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = !inDouble;
+      raw += advance(c);
+      continue;
+    }
+    if (!inDouble && ch === "}") {
+      raw += advance(c);
+      depth--;
+      continue;
+    }
+    raw += advance(c);
   }
-  if (!closed) {
+
+  if (depth > 0) {
     c.issues.push({
       code: "E004",
-      message: "unterminated backtick command substitution",
+      message: "unterminated parameter expansion '${...'",
       span: makeSpan(c, startLine, startCol, c.line, c.col),
       snippet: raw,
     });
   }
-  return { raw, inner, span: makeSpan(c, startLine, startCol, c.line, c.col) };
+  return { raw };
 }
 
 function readDoubleQuoted(
@@ -322,6 +280,13 @@ function readDoubleQuoted(
         value += sub.raw;
         dynamic = true;
         substs.push({ raw: sub.inner, span: sub.span });
+        continue;
+      }
+      if (peek(c, 1) === "{") {
+        const param = scanParamSubst(c, substs, true);
+        raw += param.raw;
+        value += param.raw;
+        dynamic = true;
         continue;
       }
       dynamic = true;
@@ -424,6 +389,13 @@ export function readWord(c: LexCursor): Word {
       raw += sub.raw;
       value += sub.raw;
       substs.push({ raw: sub.inner, span: sub.span });
+      continue;
+    }
+    if (ch === "$" && peek(c, 1) === "{") {
+      dynamic = true;
+      const param = scanParamSubst(c, substs, false);
+      raw += param.raw;
+      value += param.raw;
       continue;
     }
     if (ch === "`") {

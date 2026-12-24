@@ -250,4 +250,111 @@ describe("REQ-HOOK-001: policy.autofix defaults, transactional writeback, net/PT
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("toolGate='off' + autofix='on' never blocks warn-only W203/W204 while still erasing TS and fixing E106", async () => {
+    const dir = mkdtempSync(path.join(SCRATCH, "hook-gate-off-"));
+    try {
+      const offTools = {
+        toolGate: "off" as const,
+        autofix: "on" as const,
+        availableTools: ["rg", "sd", "fd", "ast-grep"],
+      };
+
+      // 1. W203 warn-only grep/find/sed inside codemode allowed with no rewrite
+      for (const cmd of ["grep -rn foo .", "find . -type f", "sed -i 's/foo/bar/g' missing.txt"]) {
+        const res = evaluatePiHookInput(
+          JSON.stringify({
+            cwd: dir,
+            toolName: "codemode",
+            input: { code: `await tools.bash({ command: ${JSON.stringify(cmd)} });` },
+            policy: offTools,
+          }),
+        );
+        expect(res.decision, cmd).toBe("allow");
+        if (res.decision === "allow") expect(res.rewrite).toBeUndefined();
+      }
+
+      // 2. W204 warn-only rg/sed on code files allowed with no denial
+      for (const cmd of ["rg foo a.ts", "sed -i 's/foo/bar/g' a.py"]) {
+        const cmRes = evaluatePiHookInput(
+          JSON.stringify({
+            cwd: dir,
+            toolName: "codemode",
+            input: { code: `await tools.bash({ command: ${JSON.stringify(cmd)} });` },
+            policy: offTools,
+          }),
+        );
+        expect(cmRes.decision, `codemode: ${cmd}`).toBe("allow");
+        const shRes = evaluatePiHookInput(
+          JSON.stringify({
+            cwd: dir,
+            toolName: "bash",
+            input: { command: cmd },
+            policy: offTools,
+          }),
+        );
+        expect(shRes.decision, `bash: ${cmd}`).toBe("allow");
+      }
+
+      // 3. TS erasure still works alongside warn-only W203/W204
+      const tsWithWarn = evaluatePiHookInput(
+        JSON.stringify({
+          cwd: dir,
+          toolName: "codemode",
+          input: {
+            code: 'const target: string = "a.ts";\nawait tools.bash({ command: `grep foo ${target} && rg bar ${target}` });',
+          },
+          policy: offTools,
+        }),
+      );
+      expect(tsWithWarn.decision).toBe("allow");
+      if (tsWithWarn.decision === "allow") {
+        expect(tsWithWarn.rewrite?.value).not.toContain(": string");
+        expect(tsWithWarn.rewrite?.value).toContain("grep foo");
+      }
+
+      // 4. E106 still autofixed even when warn-only W204 co-occurs
+      const shMixed = evaluatePiHookInput(
+        JSON.stringify({
+          cwd: dir,
+          toolName: "bash",
+          input: { command: "rg foo a.ts | head -5" },
+          policy: offTools,
+        }),
+      );
+      expect(shMixed.decision).toBe("allow");
+
+      const shE106WithW204 = evaluatePiHookInput(
+        JSON.stringify({
+          cwd: dir,
+          toolName: "bash",
+          input: { command: "rg foo a.ts && g++ a.cpp | head -5" },
+          policy: offTools,
+        }),
+      );
+      expect(shE106WithW204.decision).toBe("allow");
+      if (shE106WithW204.decision === "allow") {
+        expect(shE106WithW204.rewrite?.value).toBe(
+          "set -o pipefail; rg foo a.ts && g++ a.cpp | head -5",
+        );
+      }
+
+      const cmE106WithW204 = evaluatePiHookInput(
+        JSON.stringify({
+          cwd: dir,
+          toolName: "codemode",
+          input: {
+            code: 'await tools.bash({ command: "rg foo a.ts" });\nawait tools.bash({ command: "g++ a.cpp | head -5" });',
+          },
+          policy: offTools,
+        }),
+      );
+      expect(cmE106WithW204.decision).toBe("allow");
+      if (cmE106WithW204.decision === "allow") {
+        expect(cmE106WithW204.rewrite?.value).toContain("set -o pipefail; g++ a.cpp | head -5");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

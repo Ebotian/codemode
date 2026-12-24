@@ -14,6 +14,7 @@ import {
 } from "../../src/core/autofix/autofix.ts";
 import { createSetToolAvailability } from "../../src/core/config/tool-probe.ts";
 import { DEFAULT_CONFIG } from "../../src/core/config.ts";
+import { evaluateCommand } from "../../src/core/engine.ts";
 import { parseShell } from "../../src/frontends/shell/parser.ts";
 
 const SCRATCH = resolveTmpBase();
@@ -251,6 +252,50 @@ describe("REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral
       if (utf8.root?.kind === "simple") expect(utf8.root.words[1]?.value).toBe("é");
       const badUtf8 = parseShell("echo $'\\xff'", "badu8");
       if (badUtf8.root?.kind === "simple") expect(badUtf8.root.words[1]?.dynamic).toBe(true);
+    });
+  });
+
+  test("handles ${...} parameter expansion with pipes/quotes and single-pipeline compound E106", () => {
+    withSandbox((dir) => {
+      for (const okCmd of [
+        "for pair in 'a|b'; do f=${pair%%|*}; i=${pair##*|}; echo \"$f $i\"; done",
+        'echo "${x:-"a}b"}"',
+        "echo ${x#{a}}",
+      ]) {
+        expect(parseShell(okCmd, "param").issues, okCmd).toEqual([]);
+      }
+
+      const sleepInParam = evaluateCommand(
+        { command: "echo ${x:-$(sleep 1)}", cwd: dir },
+        HOOK_CONFIG,
+      );
+      expect(sleepInParam.ok).toBe(false);
+      expect(sleepInParam.diagnostics.some((d) => d.code === "E101")).toBe(true);
+
+      const unterminatedParam = parseShell("echo ${foo", "unterm");
+      expect(unterminatedParam.issues.some((i) => i.code === "E004")).toBe(true);
+
+      for (const compoundE106 of [
+        "cd /tmp && g++ a.cpp | head -5",
+        "cd /tmp; g++ a.cpp | head -5 && echo ok",
+      ]) {
+        const res = autofixShellCommand(compoundE106, {
+          cwd: dir,
+          hookConfig: HOOK_CONFIG,
+          availableTools: TOOLS,
+          env: {},
+        });
+        expect(res.ok, compoundE106).toBe(true);
+        expect(res.rewritten, compoundE106).toBe(`set -o pipefail; ${compoundE106}`);
+      }
+
+      for (const rejectE106 of [
+        "grep a b | head -1 && g++ a.cpp | head -5",
+        "g++ a.cpp | head -5 || true",
+        "set -e && g++ a.cpp | head -5",
+      ]) {
+        expect(checkSinglePipelineE106Scope(rejectE106, {}).admissible, rejectE106).toBe(false);
+      }
     });
   });
 });

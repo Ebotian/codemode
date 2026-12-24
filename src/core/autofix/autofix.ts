@@ -75,6 +75,10 @@ export function buildLineOffsetTable(source: string): number[] {
   return starts;
 }
 
+function blockingCodes(diags: readonly Diagnostic[]): Set<DiagnosticCode> {
+  return new Set(diags.filter((d) => d.severity === "error").map((d) => d.code));
+}
+
 export function applyDisjointPatches(source: string, patches: readonly TextPatch[]): string {
   if (patches.length === 0) return source;
   const sorted = [...patches].sort((a, b) => a.startOffset - b.startOffset);
@@ -213,7 +217,7 @@ export function autofixShellCommand(
   if (v0.ok) {
     return { ok: true, changed: false, rewritten: command, fixes: [], deferredW203: false };
   }
-  const codes = new Set<DiagnosticCode>(v0.diagnostics.map((d) => d.code));
+  const codes = blockingCodes(v0.diagnostics);
   const collected = collectDisjointShellPatches(command, codes, opts);
   if (!collected.ok || collected.patches.length === 0) {
     return {
@@ -251,7 +255,7 @@ export function autofixShellCommand(
       rewritten: command,
       fixes: [],
       deferredW203: false,
-      reason: `residual diagnostics after autofix: ${[...new Set(v1.diagnostics.map((d) => d.code))].join(",")}`,
+      reason: `residual diagnostics after autofix: ${[...blockingCodes(v1.diagnostics)].join(",")}`,
     };
   }
   const fixes: AppliedFixRecord[] = collected.patches.map((p) => ({
@@ -320,7 +324,7 @@ function collectStaticToolsBashPatches(
             opts.hookConfig,
           );
           if (v.ok) continue;
-          const codes = new Set<DiagnosticCode>(v.diagnostics.map((d) => d.code));
+          const codes = blockingCodes(v.diagnostics);
           for (const c of codes) {
             if (R_SAFETY.has(c) || (R_MANUAL.has(c) && !outerAllow.has(c))) {
               failReason = `codemode tools.bash blocked by ${c}`;
@@ -392,9 +396,10 @@ export function autofixCodemodeScript(
     );
 
   const v0 = initialVerdict ?? evalCode(code);
-  const v0Codes = new Set<DiagnosticCode>(v0.diagnostics.map((d) => d.code));
+  const v0Codes = blockingCodes(v0.diagnostics);
   for (const c of v0Codes) {
-    if (R_SAFETY.has(c)) {
+    if (R_SAFETY.has(c) || R_MANUAL.has(c)) {
+      const kindLabel = R_SAFETY.has(c) ? "safety redline" : "manual rule";
       return {
         ok: false,
         changed: false,
@@ -402,18 +407,7 @@ export function autofixCodemodeScript(
         fixes: [],
         deferredW203: false,
         diagnostics: v0.diagnostics,
-        reason: `codemode blocked by safety redline ${c}`,
-      };
-    }
-    if (R_MANUAL.has(c)) {
-      return {
-        ok: false,
-        changed: false,
-        rewritten: code,
-        fixes: [],
-        deferredW203: false,
-        diagnostics: v0.diagnostics,
-        reason: `codemode blocked by manual rule ${c}`,
+        reason: `codemode blocked by ${kindLabel} ${c}`,
       };
     }
   }
@@ -475,10 +469,15 @@ export function autofixCodemodeScript(
 
   const v1 = evalCode(cur);
   const residualBlocking = v1.diagnostics.filter(
-    (d) => !(d.code === "W203" && staticCollected.deferredLines.has(d.span.startLine)),
+    (d) =>
+      d.severity === "error" &&
+      !(d.code === "W203" && staticCollected.deferredLines.has(d.span.startLine)),
   );
   const deferredW203 = v1.diagnostics.some(
-    (d) => d.code === "W203" && staticCollected.deferredLines.has(d.span.startLine),
+    (d) =>
+      d.severity === "error" &&
+      d.code === "W203" &&
+      staticCollected.deferredLines.has(d.span.startLine),
   );
   if (residualBlocking.length > 0) {
     return {

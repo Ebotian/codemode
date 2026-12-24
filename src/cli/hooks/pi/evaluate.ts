@@ -324,10 +324,11 @@ export function evaluateCodemodeHookPayload(
         : {}),
     });
   }
-  const denyDiags =
+  const rawDeny =
     fixed.diagnostics !== undefined && fixed.diagnostics.length > 0
       ? fixed.diagnostics
       : verdict.diagnostics;
+  const denyDiags = rawDeny.filter((d) => d.severity === "error");
   if (denyDiags.length > 0) {
     return withId(reqId, {
       decision: "deny",
