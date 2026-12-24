@@ -1,0 +1,48 @@
+(set-logic QF_LIA)
+
+; Q1 (A1): Active veto count > 0 or prior_repairs >= 1 prevents repair execution.
+(push)
+(declare-const veto_count Int)
+(declare-const prior_repairs Int)
+(declare-const allow_repair Bool)
+(assert (or (> veto_count 0) (>= prior_repairs 1)))
+(assert (= allow_repair (and (= veto_count 0) (< prior_repairs 1))))
+(assert allow_repair)
+(check-sat)
+(pop)
+
+; Q2 (A5): Epoch mismatch (exec_epoch != snap_epoch) or write conflict blocks snapshot compose.
+(push)
+(declare-const exec_epoch Int)
+(declare-const snap_epoch Int)
+(declare-const write_conflict Bool)
+(declare-const allow_compose Bool)
+(assert (or (not (= exec_epoch snap_epoch)) write_conflict))
+(assert (= allow_compose (and (= exec_epoch snap_epoch) (not write_conflict))))
+(assert allow_compose)
+(check-sat)
+(pop)
+
+; Q3 (A6): Expansion only permitted when valid candidate count == 1 and not compacted.
+(push)
+(declare-const cand_count Int)
+(declare-const compacted Bool)
+(declare-const allow_expand Bool)
+(assert (or (not (= cand_count 1)) compacted))
+(assert (= allow_expand (and (= cand_count 1) (not compacted))))
+(assert allow_expand)
+(check-sat)
+(pop)
+
+; Q4 (A6): Explicit argument strictly overrides any inherited candidate binding.
+(push)
+(declare-const has_explicit Bool)
+(declare-const explicit_val Int)
+(declare-const inherited_val Int)
+(declare-const out_val Int)
+(assert has_explicit)
+(assert (not (= explicit_val inherited_val)))
+(assert (= out_val (ite has_explicit explicit_val inherited_val)))
+(assert (= out_val inherited_val))
+(check-sat)
+(pop)
