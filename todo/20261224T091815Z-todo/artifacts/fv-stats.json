@@ -1,0 +1,33 @@
+{
+  "suite": "fv-stats",
+  "ok": true,
+  "z3": [
+    {
+      "file": "fv/z3_dominance_audit.smt2",
+      "sha256": "e1016d958d57cc4213280b3a024e6516dfbda0bb1d985f3fe164164ae8c6e396",
+      "expectedUnsat": 7,
+      "lexedQueries": 7,
+      "ok": true,
+      "negativeControlsRejected": [
+        {
+          "name": "sat_injection",
+          "rejected": true,
+          "reason": "SOLVER_SAT"
+        },
+        {
+          "name": "zero_query_injection",
+          "rejected": true,
+          "reason": "ZERO_QUERIES"
+        }
+      ]
+    }
+  ],
+  "lean": {
+    "file": "fv/StatisticalBounds.lean",
+    "sha256": "aea704f30412455f56696a1a73562ea8b4848912829c57759ed417563346dd78",
+    "ok": true,
+    "exitCode": 0,
+    "hasSorryOrAxiom": false,
+    "stderr": ""
+  }
+}

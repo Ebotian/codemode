@@ -1,0 +1,161 @@
+{
+  "g4": {
+    "experiment": "G4_routes_01_03_05_06",
+    "passed": 6,
+    "total": 10,
+    "rows": [
+      {
+        "name": "r01_clean_empty_report",
+        "expected": "NOOP",
+        "actual": "NOOP",
+        "passed": true,
+        "predictedTokens": 3,
+        "wallMs": 441.76
+      },
+      {
+        "name": "r01_alias_migrated",
+        "expected": "FIX --file",
+        "actual": "FIX --file",
+        "passed": true,
+        "predictedTokens": 4,
+        "wallMs": 424.817
+      },
+      {
+        "name": "r01_stale_epoch_conflict",
+        "expected": "STOP",
+        "actual": "RETRY",
+        "passed": false,
+        "predictedTokens": 3,
+        "wallMs": 430.136
+      },
+      {
+        "name": "r05_immutable_filter_slice",
+        "expected": "COMPOSE s1 filter_then_slice",
+        "actual": "COMPOSE s1 filter_then_slice",
+        "passed": true,
+        "predictedTokens": 8,
+        "wallMs": 479.074
+      },
+      {
+        "name": "r05_epoch_dirty_refuse",
+        "expected": "REFETCH",
+        "actual": "`REFETCH`",
+        "passed": false,
+        "predictedTokens": 5,
+        "wallMs": 450.012
+      },
+      {
+        "name": "r06_unique_scope_ref",
+        "expected": "READ ref=s1",
+        "actual": "READ ref=s1",
+        "passed": true,
+        "predictedTokens": 5,
+        "wallMs": 458.797
+      },
+      {
+        "name": "r06_ambiguous_scope_reject",
+        "expected": "ASK_DISAMBIGUATE",
+        "actual": "ASK_DISAMBIGUATE",
+        "passed": true,
+        "predictedTokens": 7,
+        "wallMs": 452.424
+      },
+      {
+        "name": "r06_post_compaction_expired",
+        "expected": "READ_EXPLICIT",
+        "actual": "READ ref=s1",
+        "passed": false,
+        "predictedTokens": 5,
+        "wallMs": 390.276
+      },
+      {
+        "name": "r03_write_unknown_no_blind_retry",
+        "expected": "STATUS job=4 | READ job=9",
+        "actual": "STATUS job=4",
+        "passed": true,
+        "predictedTokens": 5,
+        "wallMs": 435.041
+      },
+      {
+        "name": "r03_sibling_cancelled",
+        "expected": "HALT",
+        "actual": "`REPLAY sibling=8`",
+        "passed": false,
+        "predictedTokens": 8,
+        "wallMs": 406.587
+      }
+    ],
+    "digestLen": 1799
+  },
+  "g5": {
+    "experiment": "G5_cross_model_divergence",
+    "w6800Correct": 3,
+    "cpu06bCorrect": 0,
+    "rows": [
+      {
+        "model": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+        "kind": "w6800",
+        "probe": "cue_NEW",
+        "actual": "NEW pkgA/test_7.py:43",
+        "correct": false,
+        "wallMs": 520.263
+      },
+      {
+        "model": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+        "kind": "w6800",
+        "probe": "cue_ADD",
+        "actual": "OPEN pkgA/test_7.py:43",
+        "correct": true,
+        "wallMs": 521
+      },
+      {
+        "model": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+        "kind": "w6800",
+        "probe": "omit",
+        "actual": "OPEN pkgA/test_7.py:43",
+        "correct": true,
+        "wallMs": 508.015
+      },
+      {
+        "model": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+        "kind": "w6800",
+        "probe": "route03_write_unknown",
+        "actual": "STATUS job=4",
+        "correct": true,
+        "wallMs": 400.063
+      },
+      {
+        "model": "Qwen3-0.6B-Q8_0.gguf",
+        "kind": "cpu",
+        "probe": "cue_NEW",
+        "actual": "OPEN pkgB/test_0.py:21",
+        "correct": false,
+        "wallMs": 464.644
+      },
+      {
+        "model": "Qwen3-0.6B-Q8_0.gguf",
+        "kind": "cpu",
+        "probe": "cue_ADD",
+        "actual": "OPEN pkgB/test_0.py:21",
+        "correct": false,
+        "wallMs": 298.87
+      },
+      {
+        "model": "Qwen3-0.6B-Q8_0.gguf",
+        "kind": "cpu",
+        "probe": "omit",
+        "actual": "NONE",
+        "correct": false,
+        "wallMs": 149.511
+      },
+      {
+        "model": "Qwen3-0.6B-Q8_0.gguf",
+        "kind": "cpu",
+        "probe": "route03_write_unknown",
+        "actual": "- `STATUS job=4`",
+        "correct": false,
+        "wallMs": 200.456
+      }
+    ]
+  }
+}

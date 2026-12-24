@@ -1,0 +1,26 @@
+{
+  "suite": "fv-ops",
+  "ok": true,
+  "z3": [
+    {
+      "file": "fv/z3_operators_a0_a6.smt2",
+      "sha256": "512665f1bdf6dffa9733f84a33622dda8fd97972fdfc37e0cd5ad194821a3255",
+      "expectedUnsat": 7,
+      "lexedQueries": 7,
+      "ok": true,
+      "negativeControlsRejected": [
+        {
+          "name": "sat_injection",
+          "rejected": true,
+          "reason": "SOLVER_SAT"
+        },
+        {
+          "name": "zero_query_injection",
+          "rejected": true,
+          "reason": "ZERO_QUERIES"
+        }
+      ]
+    }
+  ],
+  "lean": null
+}

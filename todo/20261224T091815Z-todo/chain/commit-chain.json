@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "baseline_proposal": "todo/20261224T075507Z-todo/report-sync.pdf",
+  "commits": [
+    {
+      "id": "COMMIT-00",
+      "deps": [],
+      "conventional_title": "fix(spec,fv): remediate 20261224T075507Z math/SMT/GPU-harness defects and lock Lean+Z3 proofs",
+      "stage": "L-Spec & FV Foundation",
+      "addresses_findings": ["AUD-01", "AUD-02", "AUD-03", "AUD-04", "AUD-05", "AUD-06", "AUD-08", "AUD-09", "AUD-10"],
+      "addresses_reqs": ["R01", "R13", "R14", "R17"],
+      "addresses_algos": ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"],
+      "modules": [],
+      "files_rw": [
+        "todo/20261224T091815Z-todo/fv/z3_dominance_audit.smt2",
+        "todo/20261224T091815Z-todo/fv/StatisticalBounds.lean",
+        "todo/20261224T091815Z-todo/fv/z3_operators_a0_a6.smt2",
+        "todo/20261224T091815Z-todo/fv/z3_commit_chain.smt2"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun audit/cli/audit.ts fv-stats && bun audit/cli/audit.ts fv-ops && bun audit/cli/audit.ts fv-chain",
+      "live_gate": "bun audit/cli/audit.ts proposal-stats && bun audit/cli/audit.ts proposal-code",
+      "regression_gate": "sh todo/20261224T075507Z-todo/recheck.sh && bun run scripts/check.ts",
+      "rollback_trigger": "Any Z3 query != unsat, Lean warning/sorry, or recheck.sh byte mismatch.",
+      "rollback_action": "git revert COMMIT-00; block downstream implementation commits until proofs pass."
+    },
+    {
+      "id": "COMMIT-01",
+      "deps": ["COMMIT-00"],
+      "conventional_title": "feat(interaction-base): implement L0 pure scope, ledger, and dominance/non-inferiority metric kernel",
+      "stage": "L0 Foundation",
+      "addresses_findings": ["AUD-01", "AUD-02", "AUD-03", "AUD-10"],
+      "addresses_reqs": ["R01", "R02", "R13"],
+      "addresses_algos": ["A0", "A7"],
+      "modules": ["scope", "ledger", "metric"],
+      "files_rw": [
+        "src/interaction/base/scope.ts",
+        "src/interaction/base/ledger.ts",
+        "src/interaction/base/metric.ts",
+        "tests/interaction/base-kernel.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/base-dominance.smt2 --expect-unsat 5",
+      "live_gate": "bun test tests/interaction/base-kernel.test.ts && ./dist/cm lint src/interaction/base --strict",
+      "regression_gate": "bun run typecheck && bun run scripts/check.ts",
+      "rollback_trigger": "J_behavior missing, tied-0 endpoint false rejection, or L0 module Ce > 0.",
+      "rollback_action": "git revert COMMIT-01; bypass interaction layer to legacy path."
+    },
+    {
+      "id": "COMMIT-02",
+      "deps": ["COMMIT-00"],
+      "conventional_title": "feat(verify-oracle): implement independent L5 zero-product-import oracle, shell-AST corpus check, and TS AST drift verifier",
+      "stage": "L5 Independent Oracle",
+      "addresses_findings": ["AUD-08", "AUD-09"],
+      "addresses_reqs": ["R01", "R03", "R13", "R17"],
+      "addresses_algos": ["A0", "A7"],
+      "modules": ["oracle"],
+      "files_rw": [
+        "scripts/verify/interaction/oracle.ts",
+        "scripts/verify/interaction/shell-ast-audit.ts",
+        "scripts/verify/interaction/drift-check.ts",
+        "tests/interaction/oracle.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/oracle-partition.smt2 --expect-unsat 3",
+      "live_gate": "bun scripts/verify/interaction/oracle.ts --self-verify && bun scripts/verify/interaction/drift-check.ts",
+      "regression_gate": "bun test tests/interaction/oracle.test.ts && bun run scripts/check.ts",
+      "rollback_trigger": "oracle.ts imports any file under src/interaction/ or misses quoted/heredoc pipe false positives.",
+      "rollback_action": "git revert COMMIT-02; block L1-L4 acceptance without independent oracle."
+    },
+    {
+      "id": "COMMIT-03",
+      "deps": ["COMMIT-01"],
+      "conventional_title": "feat(interaction-codec): implement L1 UTF-8-safe length-prefixed reversible codec and fix pty sanitize 120B overflow",
+      "stage": "L1 Operator (Route 04)",
+      "addresses_findings": ["AUD-07", "AUD-09", "AUD-10"],
+      "addresses_reqs": ["R08"],
+      "addresses_algos": ["A4"],
+      "modules": ["codec"],
+      "files_rw": [
+        "src/interaction/ops/codec.ts",
+        "src/pty/sanitize.ts",
+        "src/pty/tui-diff.ts",
+        "tests/interaction/codec-roundtrip.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/codec-frame.smt2 --expect-unsat 3",
+      "live_gate": "bun test tests/interaction/codec-roundtrip.test.ts && bun test tests/pi/pty/cm-pty.test.ts",
+      "regression_gate": "bun test test/pty-sanitize.test.ts test/pty-tui.test.ts && bun run scripts/check.ts",
+      "rollback_trigger": "Final UTF-8 payload > budget B, surrogate-pair corruption, or unescaped sentinel collision.",
+      "rollback_action": "git revert COMMIT-03; restore raw unframed output path."
+    },
+    {
+      "id": "COMMIT-04",
+      "deps": ["COMMIT-01"],
+      "conventional_title": "feat(interaction-focus): implement L1 monotonic protective focus (S subset T) and freed-budget-only append",
+      "stage": "L1 Operator (Route 02)",
+      "addresses_findings": ["AUD-03", "AUD-09", "AUD-10"],
+      "addresses_reqs": ["R05"],
+      "addresses_algos": ["A2"],
+      "modules": ["focus"],
+      "files_rw": [
+        "src/interaction/ops/focus.ts",
+        "tests/interaction/focus-monotonic.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/focus-subset.smt2 --expect-unsat 2",
+      "live_gate": "bun test tests/interaction/focus-monotonic.test.ts && ./dist/cm lint src/interaction/ops/focus.ts --strict",
+      "regression_gate": "bun run scripts/check.ts",
+      "rollback_trigger": "Any baseline anchor loss > 0 or learned selector overwriting S.",
+      "rollback_action": "git revert COMMIT-04; keep head/tail split baseline."
+    },
+    {
+      "id": "COMMIT-05",
+      "deps": ["COMMIT-01"],
+      "conventional_title": "feat(interaction-watch): implement L1 7-state async wait/commit-receipt FSM and sibling cancel barrier",
+      "stage": "L1 Operator (Route 03)",
+      "addresses_findings": ["AUD-03", "AUD-10"],
+      "addresses_reqs": ["R06", "R07"],
+      "addresses_algos": ["A3"],
+      "modules": ["watch"],
+      "files_rw": [
+        "src/interaction/ops/watch.ts",
+        "src/pty/session/helpers.ts",
+        "src/pty/session/io.ts",
+        "tests/interaction/watch-fsm.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/watch-fsm.smt2 --expect-unsat 3",
+      "live_gate": "bun test tests/interaction/watch-fsm.test.ts",
+      "regression_gate": "bun test test/pty-daemon.test.ts && bun run scripts/check.ts",
+      "rollback_trigger": "Retry on WRITE_UNKNOWN, silence misclassified as DONE, or post-cancel sibling commit > 0.",
+      "rollback_action": "git revert COMMIT-05; fall back to synchronous read-only status query."
+    },
+    {
+      "id": "COMMIT-06",
+      "deps": ["COMMIT-01"],
+      "conventional_title": "feat(interaction-intent-ops): implement L1 bounded repair, snapshot-pinned compose, and scoped arg recovery",
+      "stage": "L1 Operators (Routes 01, 05, 06)",
+      "addresses_findings": ["AUD-03", "AUD-10"],
+      "addresses_reqs": ["R04", "R09", "R10"],
+      "addresses_algos": ["A1", "A5", "A6"],
+      "modules": ["repair", "compose", "args"],
+      "files_rw": [
+        "src/interaction/ops/repair.ts",
+        "src/interaction/ops/compose.ts",
+        "src/interaction/ops/args.ts",
+        "tests/interaction/intent-ops.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/ops-a1-a5-a6.smt2 --expect-unsat 4",
+      "live_gate": "bun test tests/interaction/intent-ops.test.ts && ./dist/cm lint src/interaction/ops --strict",
+      "regression_gate": "bun test tests/core/autofix-shell.test.ts && bun run scripts/check.ts",
+      "rollback_trigger": "Ambiguous repair/expansion, epoch drift during compose, or explicit arg overwritten.",
+      "rollback_action": "git revert COMMIT-06; pass raw model call through untouched."
+    },
+    {
+      "id": "COMMIT-07",
+      "deps": ["COMMIT-03", "COMMIT-04", "COMMIT-05", "COMMIT-06"],
+      "conventional_title": "feat(interaction-policy): implement L2 intent/observe planners and L3 pure certificate-gated policy switch",
+      "stage": "L2 Plans & L3 Policy Switch",
+      "addresses_findings": ["AUD-07", "AUD-10"],
+      "addresses_reqs": ["R11", "R15"],
+      "addresses_algos": ["A4", "A5", "A7"],
+      "modules": ["intent", "observe", "switch"],
+      "files_rw": [
+        "src/interaction/plan/intent.ts",
+        "src/interaction/plan/observe.ts",
+        "src/interaction/policy/switch.ts",
+        "tests/interaction/policy-switch.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/switch-cert.smt2 --expect-unsat 3",
+      "live_gate": "bun test tests/interaction/policy-switch.test.ts && ./dist/cm lint src/interaction --strict",
+      "regression_gate": "bun run scripts/check.ts",
+      "rollback_trigger": "Non-empty delta emitted on uncertified domain or byte-identical bypass violated.",
+      "rollback_action": "git revert COMMIT-07; force global switch certificate disabled."
+    },
+    {
+      "id": "COMMIT-08",
+      "deps": ["COMMIT-07"],
+      "conventional_title": "feat(interaction-host): pre-split 494L autofix/evaluate hooks (W405) and wire L4 direct/async/script adapters",
+      "stage": "L4 Host Adapters & Repo Pre-Splits",
+      "addresses_findings": ["AUD-05", "AUD-07", "AUD-10"],
+      "addresses_reqs": ["R02", "R04", "R06", "R07", "R11", "R12"],
+      "addresses_algos": ["A0", "A1", "A3", "A4"],
+      "modules": ["direct", "async", "script"],
+      "files_rw": [
+        "src/core/autofix/autofix-patches.ts",
+        "src/core/autofix/autofix.ts",
+        "src/cli/hooks/pi/evaluate-codemode.ts",
+        "src/cli/hooks/pi/evaluate.ts",
+        "src/interaction/host/direct.ts",
+        "src/interaction/host/async.ts",
+        "src/interaction/host/script.ts",
+        "integrations/pi/codemode/src/pty/tool.ts",
+        "tests/interaction/host-adapters.test.ts"
+      ],
+      "pre_split_guards": [
+        {
+          "file": "src/core/autofix/autofix.ts",
+          "current_lines": 494,
+          "action": "Extract patch helpers to src/core/autofix/autofix-patches.ts (target <= 380L) BEFORE adding L4 direct adapter call."
+        },
+        {
+          "file": "src/cli/hooks/pi/evaluate.ts",
+          "current_lines": 494,
+          "action": "Extract evaluateCodemodeHookPayload to src/cli/hooks/pi/evaluate-codemode.ts (target <= 360L) BEFORE wiring L4 policy switch."
+        }
+      ],
+      "fv_gate": "bun run scripts/verify/pi/fv-z3.ts scripts/verify/interaction/fv/host-isolation.smt2 --expect-unsat 2",
+      "live_gate": "./dist/cm lint src tests integrations/pi/codemode --strict && bun test tests/pi/gate/hook-autofix.test.ts tests/interaction/host-adapters.test.ts",
+      "regression_gate": "bun run scripts/check.ts",
+      "rollback_trigger": "Any TS file > 500 lines (W405), Pi hook fail-open, or inter-adapter import edge.",
+      "rollback_action": "git revert COMMIT-08; restore pre-split hooks without L4 activation."
+    },
+    {
+      "id": "COMMIT-09",
+      "deps": ["COMMIT-02", "COMMIT-08"],
+      "conventional_title": "feat(verify-live): implement L5 KV-controlled GPU counterfactual rollout, 4-cell confirmation, and canary rollback gate",
+      "stage": "L5 End-to-End Verification & Canary Release",
+      "addresses_findings": ["AUD-02", "AUD-04", "AUD-05", "AUD-06", "AUD-08", "AUD-10"],
+      "addresses_reqs": ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R17"],
+      "addresses_algos": ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"],
+      "modules": ["verify"],
+      "files_rw": [
+        "scripts/verify/interaction/verify.ts",
+        "scripts/verify/interaction/gpu-harness.ts",
+        "tests/interaction/release-gate.test.ts"
+      ],
+      "pre_split_guards": [],
+      "fv_gate": "bun scripts/verify/interaction/verify.ts fv coverage && bun scripts/verify/interaction/verify.ts fv release",
+      "live_gate": "bun scripts/verify/interaction/verify.ts live paired && bun scripts/verify/interaction/verify.ts live fallback && bun scripts/verify/interaction/drift-check.ts",
+      "regression_gate": "bun run scripts/check.ts && tddmathcheck check --strict",
+      "rollback_trigger": "Any stratum dominance failure, id_task interference, cache_n drift, or canary kill-switch signal.",
+      "rollback_action": "Kill canary certificate immediately; revert to 0% bypass and keep observation-only ledger."
+    }
+  ]
+}

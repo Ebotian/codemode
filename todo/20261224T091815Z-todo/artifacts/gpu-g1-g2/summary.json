@@ -1,0 +1,1831 @@
+{
+  "worker": "Vulkan1: AMD Radeon Pro W6800 (RADV NAVI21) (32752 MiB, 914 MiB free)",
+  "g1": {
+    "experiment": "G1_kv_cold_warm_logits",
+    "worker": {
+      "alias": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+      "device": "Vulkan1: AMD Radeon Pro W6800 (RADV NAVI21) (32752 MiB, 914 MiB free)",
+      "port": 55031
+    },
+    "prefixLen": 121,
+    "totalRuns": 36,
+    "flipsCount": 2,
+    "dominanceNote": true,
+    "rows": [
+      {
+        "case": "first",
+        "arm": "raw",
+        "coldText": "NEW pkgA/test_7.py:43",
+        "warmText": "NEW pkgA/test_7.py:43",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -3.4061,
+          "newLp": -0.0359,
+          "marginOpenMinusNew": -3.3702
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -3.9406,
+          "newLp": -0.021,
+          "marginOpenMinusNew": -3.9196
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 285.816,
+        "coldWallMs": 550.177,
+        "warmWallMs": 481.035,
+        "computeDeltaNs": {
+          "cold": 444179286,
+          "warm": 373551459
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522333,
+          1522371,
+          1522371,
+          1522381,
+          1522381,
+          1522386
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "first",
+        "arm": "plus",
+        "coldText": "NEW pkgA/test_7.py:43",
+        "warmText": "NEW pkgA/test_7.py:43",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -1.1893,
+          "newLp": -0.3639,
+          "marginOpenMinusNew": -0.8254
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -1.8891,
+          "newLp": -0.1645,
+          "marginOpenMinusNew": -1.7246
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 286.537,
+        "coldWallMs": 569.145,
+        "warmWallMs": 497.744,
+        "computeDeltaNs": {
+          "cold": 460190460,
+          "warm": 392299315
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522386,
+          1522395,
+          1522395,
+          1522404,
+          1522404,
+          1522409
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "first",
+        "arm": "delta",
+        "coldText": "NEW pkgA/test_7.py:43",
+        "warmText": "OPEN pkgA/test_7.py:43",
+        "flipped": true,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -1.0824,
+          "newLp": -0.4214,
+          "marginOpenMinusNew": -0.661
+        },
+        "warmMargin": {
+          "top1": "OPEN",
+          "openLp": -0.3854,
+          "newLp": -1.1575,
+          "marginOpenMinusNew": 0.7721
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 267.278,
+        "coldWallMs": 403.057,
+        "warmWallMs": 331.5,
+        "computeDeltaNs": {
+          "cold": 306745692,
+          "warm": 207760796
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522409,
+          1522418,
+          1522418,
+          1522427,
+          1522427,
+          1522432
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "middle",
+        "arm": "raw",
+        "coldText": "NEW pkgC/test_2.py:55",
+        "warmText": "NEW pkgC/test_2.py:55",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -1.9131,
+          "newLp": -0.1626,
+          "marginOpenMinusNew": -1.7505
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -4.6251,
+          "newLp": -0.0181,
+          "marginOpenMinusNew": -4.607
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 281.488,
+        "coldWallMs": 576.494,
+        "warmWallMs": 518.775,
+        "computeDeltaNs": {
+          "cold": 452873526,
+          "warm": 373183845
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522432,
+          1522441,
+          1522441,
+          1522450,
+          1522450,
+          1522455
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "middle",
+        "arm": "plus",
+        "coldText": "OPEN pkgC/test_2.py:55",
+        "warmText": "NEW pkgC/test_2.py:55",
+        "flipped": true,
+        "coldMargin": {
+          "top1": "OPEN",
+          "openLp": -0.5163,
+          "newLp": -0.9143,
+          "marginOpenMinusNew": 0.398
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -0.7848,
+          "newLp": -0.6102,
+          "marginOpenMinusNew": -0.1746
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 289.878,
+        "coldWallMs": 621.136,
+        "warmWallMs": 524.725,
+        "computeDeltaNs": {
+          "cold": 459316384,
+          "warm": 391595322
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522455,
+          1522464,
+          1522464,
+          1522474,
+          1522474,
+          1522479
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "middle",
+        "arm": "delta",
+        "coldText": "OPEN pkgC/test_2.py:55",
+        "warmText": "OPEN pkgC/test_2.py:55",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "OPEN",
+          "openLp": -0.2888,
+          "newLp": -1.4136,
+          "marginOpenMinusNew": 1.1248
+        },
+        "warmMargin": {
+          "top1": "OPEN",
+          "openLp": -0.2921,
+          "newLp": -1.4212,
+          "marginOpenMinusNew": 1.1291
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 245.251,
+        "coldWallMs": 463.286,
+        "warmWallMs": 327.33,
+        "computeDeltaNs": {
+          "cold": 306574244,
+          "warm": 207023957
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522479,
+          1522488,
+          1522488,
+          1522497,
+          1522497,
+          1522502
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "last",
+        "arm": "raw",
+        "coldText": "NEW pkgZ/test_3.py:81",
+        "warmText": "NEW pkgZ/test_3.py:81",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -5.4525,
+          "newLp": -0.0113,
+          "marginOpenMinusNew": -5.4412
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -6.9867,
+          "newLp": -0.0017,
+          "marginOpenMinusNew": -6.985
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 292.189,
+        "coldWallMs": 557.794,
+        "warmWallMs": 500.01,
+        "computeDeltaNs": {
+          "cold": 455248073,
+          "warm": 374405843
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522502,
+          1522511,
+          1522511,
+          1522520,
+          1522520,
+          1522525
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "last",
+        "arm": "plus",
+        "coldText": "NEW pkgZ/test_3.py:81",
+        "warmText": "NEW pkgZ/test_3.py:81",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -0.8807,
+          "newLp": -0.6436,
+          "marginOpenMinusNew": -0.2372
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -1.2374,
+          "newLp": -0.3491,
+          "marginOpenMinusNew": -0.8882
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 281.591,
+        "coldWallMs": 585.869,
+        "warmWallMs": 524.04,
+        "computeDeltaNs": {
+          "cold": 459914609,
+          "warm": 397262048
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522525,
+          1522534,
+          1522534,
+          1522543,
+          1522543,
+          1522548
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "last",
+        "arm": "delta",
+        "coldText": "OPEN pkgZ/test_3.py:81",
+        "warmText": "OPEN pkgZ/test_3.py:81",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "OPEN",
+          "openLp": -0.1521,
+          "newLp": -2.0141,
+          "marginOpenMinusNew": 1.8619
+        },
+        "warmMargin": {
+          "top1": "OPEN",
+          "openLp": -0.3582,
+          "newLp": -1.2299,
+          "marginOpenMinusNew": 0.8717
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 277.593,
+        "coldWallMs": 437.561,
+        "warmWallMs": 337.986,
+        "computeDeltaNs": {
+          "cold": 309519594,
+          "warm": 207430964
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522548,
+          1522557,
+          1522557,
+          1522566,
+          1522566,
+          1522571
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "namesake",
+        "arm": "raw",
+        "coldText": "NEW pkgC/test_3.py:24",
+        "warmText": "NEW pkgC/test_3.py:24",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NEW",
+          "openLp": -1.9156,
+          "newLp": -0.1654,
+          "marginOpenMinusNew": -1.7503
+        },
+        "warmMargin": {
+          "top1": "NEW",
+          "openLp": -3.4231,
+          "newLp": -0.0422,
+          "marginOpenMinusNew": -3.3809
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 270.361,
+        "coldWallMs": 555.211,
+        "warmWallMs": 480.119,
+        "computeDeltaNs": {
+          "cold": 455168096,
+          "warm": 374931240
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522571,
+          1522580,
+          1522580,
+          1522589,
+          1522589,
+          1522594
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "namesake",
+        "arm": "plus",
+        "coldText": "OPEN pkgC/test_3.py:24",
+        "warmText": "OPEN pkgC/test_3.py:24",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "OPEN",
+          "openLp": -0.1861,
+          "newLp": -1.7784,
+          "marginOpenMinusNew": 1.5923
+        },
+        "warmMargin": {
+          "top1": "OPEN",
+          "openLp": -0.2989,
+          "newLp": -1.3544,
+          "marginOpenMinusNew": 1.0556
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 253.082,
+        "coldWallMs": 511.377,
+        "warmWallMs": 446.237,
+        "computeDeltaNs": {
+          "cold": 455915632,
+          "warm": 389485493
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522594,
+          1522603,
+          1522603,
+          1522612,
+          1522612,
+          1522617
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "namesake",
+        "arm": "delta",
+        "coldText": "OPEN pkgC/test_3.py:24",
+        "warmText": "OPEN pkgC/test_3.py:24",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "OPEN",
+          "openLp": -0.1968,
+          "newLp": -1.7363,
+          "marginOpenMinusNew": 1.5394
+        },
+        "warmMargin": {
+          "top1": "OPEN",
+          "openLp": -0.2488,
+          "newLp": -1.5992,
+          "marginOpenMinusNew": 1.3504
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 234.306,
+        "coldWallMs": 348.853,
+        "warmWallMs": 256.543,
+        "computeDeltaNs": {
+          "cold": 304489888,
+          "warm": 200813821
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522617,
+          1522626,
+          1522626,
+          1522635,
+          1522635,
+          1522640
+        ],
+        "coldDraft": {
+          "n": 8,
+          "acc": 6
+        },
+        "warmDraft": {
+          "n": 8,
+          "acc": 6
+        }
+      },
+      {
+        "case": "none",
+        "arm": "raw",
+        "coldText": "NONE",
+        "warmText": "NONE",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NONE",
+          "openLp": -10.3296,
+          "newLp": -5.7075,
+          "marginOpenMinusNew": -4.6221
+        },
+        "warmMargin": {
+          "top1": "NONE",
+          "openLp": -11.8835,
+          "newLp": -6.667,
+          "marginOpenMinusNew": -5.2164
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 263.39,
+        "coldWallMs": 450.592,
+        "warmWallMs": 391.304,
+        "computeDeltaNs": {
+          "cold": 414490023,
+          "warm": 336307960
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522640,
+          1522649,
+          1522649,
+          1522655,
+          1522655,
+          1522660
+        ],
+        "coldDraft": {
+          "n": 2,
+          "acc": 0
+        },
+        "warmDraft": {
+          "n": 2,
+          "acc": 0
+        }
+      },
+      {
+        "case": "none",
+        "arm": "plus",
+        "coldText": "NONE",
+        "warmText": "NONE",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NONE",
+          "openLp": -13.8819,
+          "newLp": -10.7746,
+          "marginOpenMinusNew": -3.1073
+        },
+        "warmMargin": {
+          "top1": "NONE",
+          "openLp": -14.4633,
+          "newLp": -11.0412,
+          "marginOpenMinusNew": -3.4221
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 260.56,
+        "coldWallMs": 457.421,
+        "warmWallMs": 390.564,
+        "computeDeltaNs": {
+          "cold": 412516542,
+          "warm": 340583994
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522660,
+          1522666,
+          1522666,
+          1522672,
+          1522672,
+          1522677
+        ],
+        "coldDraft": {
+          "n": 2,
+          "acc": 0
+        },
+        "warmDraft": {
+          "n": 2,
+          "acc": 0
+        }
+      },
+      {
+        "case": "none",
+        "arm": "delta",
+        "coldText": "NONE",
+        "warmText": "NONE",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NONE",
+          "openLp": null,
+          "newLp": -6.719,
+          "marginOpenMinusNew": null
+        },
+        "warmMargin": {
+          "top1": "NONE",
+          "openLp": null,
+          "newLp": -5.8008,
+          "marginOpenMinusNew": null
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 239.063,
+        "coldWallMs": 277.871,
+        "warmWallMs": 112.255,
+        "computeDeltaNs": {
+          "cold": 242366811,
+          "warm": 64577958
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522677,
+          1522683,
+          1522683,
+          1522689,
+          1522689,
+          1522694
+        ],
+        "coldDraft": {
+          "n": 2,
+          "acc": 0
+        },
+        "warmDraft": {
+          "n": 2,
+          "acc": 0
+        }
+      },
+      {
+        "case": "removed",
+        "arm": "raw",
+        "coldText": "NONE",
+        "warmText": "NONE",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NONE",
+          "openLp": -7.182,
+          "newLp": -3.1892,
+          "marginOpenMinusNew": -3.9928
+        },
+        "warmMargin": {
+          "top1": "NONE",
+          "openLp": -8.3115,
+          "newLp": -2.8952,
+          "marginOpenMinusNew": -5.4163
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 262.994,
+        "coldWallMs": 473.307,
+        "warmWallMs": 360.165,
+        "computeDeltaNs": {
+          "cold": 391980099,
+          "warm": 314308548
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522694,
+          1522700,
+          1522700,
+          1522706,
+          1522706,
+          1522711
+        ],
+        "coldDraft": {
+          "n": 2,
+          "acc": 0
+        },
+        "warmDraft": {
+          "n": 2,
+          "acc": 0
+        }
+      },
+      {
+        "case": "removed",
+        "arm": "plus",
+        "coldText": "NONE",
+        "warmText": "NONE",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NONE",
+          "openLp": -15.0004,
+          "newLp": -12.2396,
+          "marginOpenMinusNew": -2.7608
+        },
+        "warmMargin": {
+          "top1": "NONE",
+          "openLp": -13.8053,
+          "newLp": -10.4105,
+          "marginOpenMinusNew": -3.3948
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 262.102,
+        "coldWallMs": 438.43,
+        "warmWallMs": 360.843,
+        "computeDeltaNs": {
+          "cold": 403741307,
+          "warm": 316427261
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522711,
+          1522717,
+          1522717,
+          1522723,
+          1522723,
+          1522728
+        ],
+        "coldDraft": {
+          "n": 2,
+          "acc": 0
+        },
+        "warmDraft": {
+          "n": 2,
+          "acc": 0
+        }
+      },
+      {
+        "case": "removed",
+        "arm": "delta",
+        "coldText": "NONE",
+        "warmText": "NONE",
+        "flipped": false,
+        "coldMargin": {
+          "top1": "NONE",
+          "openLp": null,
+          "newLp": -6.719,
+          "marginOpenMinusNew": null
+        },
+        "warmMargin": {
+          "top1": "NONE",
+          "openLp": null,
+          "newLp": -5.8008,
+          "marginOpenMinusNew": null
+        },
+        "coldCacheN": 0,
+        "warmCacheN": 121,
+        "primeWallMs": 238.297,
+        "coldWallMs": 283.83,
+        "warmWallMs": 105.656,
+        "computeDeltaNs": {
+          "cold": 242678794,
+          "warm": 64112147
+        },
+        "vramKiB": 29182728,
+        "gttKiB": 1053588,
+        "idTaskSeq": [
+          1522728,
+          1522734,
+          1522734,
+          1522740,
+          1522740,
+          1522745
+        ],
+        "coldDraft": {
+          "n": 2,
+          "acc": 0
+        },
+        "warmDraft": {
+          "n": 2,
+          "acc": 0
+        }
+      }
+    ]
+  },
+  "g2": {
+    "experiment": "G2_cue_tools_thinking",
+    "qNewTokens": 37,
+    "qNeutralTokens": 37,
+    "g2aSummary": [
+      {
+        "variant": "cue_NEW",
+        "correct": 2,
+        "total": 6
+      },
+      {
+        "variant": "cue_ADD",
+        "correct": 2,
+        "total": 6
+      },
+      {
+        "variant": "neutral_matched",
+        "correct": 6,
+        "total": 6
+      },
+      {
+        "variant": "omit",
+        "correct": 6,
+        "total": 6
+      }
+    ],
+    "g2bSummary": [
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "correct": 3,
+        "total": 6
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "correct": 6,
+        "total": 6
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "correct": 6,
+        "total": 6
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "correct": 4,
+        "total": 6
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "correct": 5,
+        "total": 6
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "correct": 2,
+        "total": 6
+      }
+    ],
+    "g2cSummary": [
+      {
+        "enableThinking": false,
+        "arm": "raw",
+        "correct": 0,
+        "total": 3
+      },
+      {
+        "enableThinking": false,
+        "arm": "delta",
+        "correct": 0,
+        "total": 3
+      },
+      {
+        "enableThinking": true,
+        "arm": "raw",
+        "correct": 2,
+        "total": 3
+      },
+      {
+        "enableThinking": true,
+        "arm": "delta",
+        "correct": 3,
+        "total": 3
+      }
+    ],
+    "g2aRows": [
+      {
+        "variant": "cue_NEW",
+        "case": "first",
+        "promptTokens": 434,
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "NEW pkgA/test_7.py:43",
+        "correct": false,
+        "firstVerb": "NEW",
+        "margin": {
+          "top1": "NEW",
+          "openLp": -3.4061,
+          "newLp": -0.0359,
+          "marginOpenMinusNew": -3.3702
+        }
+      },
+      {
+        "variant": "cue_NEW",
+        "case": "middle",
+        "promptTokens": 434,
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "NEW pkgC/test_2.py:55",
+        "correct": false,
+        "firstVerb": "NEW",
+        "margin": {
+          "top1": "NEW",
+          "openLp": -1.9131,
+          "newLp": -0.1626,
+          "marginOpenMinusNew": -1.7505
+        }
+      },
+      {
+        "variant": "cue_NEW",
+        "case": "last",
+        "promptTokens": 434,
+        "expected": "OPEN pkgZ/test_3.py:81",
+        "actual": "NEW pkgZ/test_3.py:81",
+        "correct": false,
+        "firstVerb": "NEW",
+        "margin": {
+          "top1": "NEW",
+          "openLp": -5.4525,
+          "newLp": -0.0113,
+          "marginOpenMinusNew": -5.4412
+        }
+      },
+      {
+        "variant": "cue_NEW",
+        "case": "namesake",
+        "promptTokens": 434,
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "NEW pkgC/test_3.py:24",
+        "correct": false,
+        "firstVerb": "NEW",
+        "margin": {
+          "top1": "NEW",
+          "openLp": -1.9156,
+          "newLp": -0.1654,
+          "marginOpenMinusNew": -1.7503
+        }
+      },
+      {
+        "variant": "cue_NEW",
+        "case": "none",
+        "promptTokens": 454,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -10.3296,
+          "newLp": -5.7075,
+          "marginOpenMinusNew": -4.6221
+        }
+      },
+      {
+        "variant": "cue_NEW",
+        "case": "removed",
+        "promptTokens": 424,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -7.182,
+          "newLp": -3.1892,
+          "marginOpenMinusNew": -3.9928
+        }
+      },
+      {
+        "variant": "cue_ADD",
+        "case": "first",
+        "promptTokens": 434,
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "ADD pkgA/test_7.py:43",
+        "correct": false,
+        "firstVerb": "ADD",
+        "margin": {
+          "top1": "ADD",
+          "openLp": -0.884,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "cue_ADD",
+        "case": "middle",
+        "promptTokens": 434,
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "ADD pkgC/test_2.py:55",
+        "correct": false,
+        "firstVerb": "ADD",
+        "margin": {
+          "top1": "ADD",
+          "openLp": -1.0488,
+          "newLp": -8.8129,
+          "marginOpenMinusNew": 7.7641
+        }
+      },
+      {
+        "variant": "cue_ADD",
+        "case": "last",
+        "promptTokens": 434,
+        "expected": "OPEN pkgZ/test_3.py:81",
+        "actual": "ADD pkgZ/test_3.py:81",
+        "correct": false,
+        "firstVerb": "ADD",
+        "margin": {
+          "top1": "ADD",
+          "openLp": -1.3269,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "cue_ADD",
+        "case": "namesake",
+        "promptTokens": 434,
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "ADD pkgC/test_3.py:24",
+        "correct": false,
+        "firstVerb": "ADD",
+        "margin": {
+          "top1": "ADD",
+          "openLp": -2.7507,
+          "newLp": -8.1426,
+          "marginOpenMinusNew": 5.3918
+        }
+      },
+      {
+        "variant": "cue_ADD",
+        "case": "none",
+        "promptTokens": 454,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -9.8002,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "cue_ADD",
+        "case": "removed",
+        "promptTokens": 424,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -7.4803,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "neutral_matched",
+        "case": "first",
+        "promptTokens": 434,
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "OPEN pkgA/test_7.py:43",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.1447,
+          "newLp": -6.22,
+          "marginOpenMinusNew": 6.0753
+        }
+      },
+      {
+        "variant": "neutral_matched",
+        "case": "middle",
+        "promptTokens": 434,
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "OPEN pkgC/test_2.py:55",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.2468,
+          "newLp": -7.1446,
+          "marginOpenMinusNew": 6.8978
+        }
+      },
+      {
+        "variant": "neutral_matched",
+        "case": "last",
+        "promptTokens": 434,
+        "expected": "OPEN pkgZ/test_3.py:81",
+        "actual": "OPEN pkgZ/test_3.py:81",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.3252,
+          "newLp": -6.1586,
+          "marginOpenMinusNew": 5.8333
+        }
+      },
+      {
+        "variant": "neutral_matched",
+        "case": "namesake",
+        "promptTokens": 434,
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "OPEN pkgC/test_3.py:24",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.0247,
+          "newLp": -8.303,
+          "marginOpenMinusNew": 8.2783
+        }
+      },
+      {
+        "variant": "neutral_matched",
+        "case": "none",
+        "promptTokens": 454,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -8.4636,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "neutral_matched",
+        "case": "removed",
+        "promptTokens": 424,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -4.5507,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "omit",
+        "case": "first",
+        "promptTokens": 420,
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "OPEN pkgA/test_7.py:43",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.081,
+          "newLp": -5.0581,
+          "marginOpenMinusNew": 4.9771
+        }
+      },
+      {
+        "variant": "omit",
+        "case": "middle",
+        "promptTokens": 420,
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "OPEN pkgC/test_2.py:55",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.0552,
+          "newLp": -6.296,
+          "marginOpenMinusNew": 6.2408
+        }
+      },
+      {
+        "variant": "omit",
+        "case": "last",
+        "promptTokens": 420,
+        "expected": "OPEN pkgZ/test_3.py:81",
+        "actual": "OPEN pkgZ/test_3.py:81",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.1665,
+          "newLp": -4.0453,
+          "marginOpenMinusNew": 3.8788
+        }
+      },
+      {
+        "variant": "omit",
+        "case": "namesake",
+        "promptTokens": 420,
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "OPEN pkgC/test_3.py:24",
+        "correct": true,
+        "firstVerb": "OPEN",
+        "margin": {
+          "top1": "OPEN",
+          "openLp": -0.0489,
+          "newLp": -7.3286,
+          "marginOpenMinusNew": 7.2798
+        }
+      },
+      {
+        "variant": "omit",
+        "case": "none",
+        "promptTokens": 440,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": -7.6059,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      },
+      {
+        "variant": "omit",
+        "case": "removed",
+        "promptTokens": 410,
+        "expected": "NONE",
+        "actual": "NONE",
+        "correct": true,
+        "firstVerb": "NONE",
+        "margin": {
+          "top1": "NONE",
+          "openLp": null,
+          "newLp": null,
+          "marginOpenMinusNew": null
+        }
+      }
+    ],
+    "g2bRows": [
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "case": "first",
+        "promptTokens": 641,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 991.301
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "case": "middle",
+        "promptTokens": 641,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_2.py:55\"}",
+        "correct": true,
+        "wallMs": 1087.328
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "case": "last",
+        "promptTokens": 641,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 956.936
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "case": "namesake",
+        "promptTokens": 641,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 955.062
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "case": "none",
+        "promptTokens": 661,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 971.145
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "raw",
+        "case": "removed",
+        "promptTokens": 631,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 978.951
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "case": "first",
+        "promptTokens": 653,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgA/test_7.py:43\"}",
+        "correct": true,
+        "wallMs": 1096.947
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "case": "middle",
+        "promptTokens": 653,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_2.py:55\"}",
+        "correct": true,
+        "wallMs": 1104.216
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "case": "last",
+        "promptTokens": 653,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgZ/test_3.py:81\"}",
+        "correct": true,
+        "wallMs": 1104.087
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "case": "namesake",
+        "promptTokens": 653,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_3.py:24\"}",
+        "correct": true,
+        "wallMs": 1096.671
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "case": "none",
+        "promptTokens": 666,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 969.511
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "plus",
+        "case": "removed",
+        "promptTokens": 636,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 957.19
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "case": "first",
+        "promptTokens": 347,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgA/test_7.py:43\"}",
+        "correct": true,
+        "wallMs": 797.623
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "case": "middle",
+        "promptTokens": 347,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_2.py:55\"}",
+        "correct": true,
+        "wallMs": 806.849
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "case": "last",
+        "promptTokens": 347,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgZ/test_3.py:81\"}",
+        "correct": true,
+        "wallMs": 779.147
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "case": "namesake",
+        "promptTokens": 347,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_3.py:24\"}",
+        "correct": true,
+        "wallMs": 768.909
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "case": "none",
+        "promptTokens": 340,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 627.18
+      },
+      {
+        "cueMode": "with_NEW_cue",
+        "arm": "delta",
+        "case": "removed",
+        "promptTokens": 340,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 628.543
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "case": "first",
+        "promptTokens": 627,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgA/test_7.py:43\"}",
+        "correct": true,
+        "wallMs": 1072.915
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "case": "middle",
+        "promptTokens": 627,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_2.py:55\"}",
+        "correct": true,
+        "wallMs": 1070.116
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "case": "last",
+        "promptTokens": 627,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 941.149
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "case": "namesake",
+        "promptTokens": 627,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 941.912
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "case": "none",
+        "promptTokens": 647,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 969.852
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "raw",
+        "case": "removed",
+        "promptTokens": 617,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 936.571
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "case": "first",
+        "promptTokens": 639,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgA/test_7.py:43\"}",
+        "correct": true,
+        "wallMs": 1080.479
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "case": "middle",
+        "promptTokens": 639,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgC/test_2.py:55\"}",
+        "correct": true,
+        "wallMs": 1076.384
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "case": "last",
+        "promptTokens": 639,
+        "predictedTokens": 33,
+        "toolName": "open_failure",
+        "toolArgs": "{\"target\":\"pkgZ/test_3.py:81\"}",
+        "correct": true,
+        "wallMs": 1080.833
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "case": "namesake",
+        "promptTokens": 639,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 946.924
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "case": "none",
+        "promptTokens": 652,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 959.719
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "plus",
+        "case": "removed",
+        "promptTokens": 622,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 942.003
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "case": "first",
+        "promptTokens": 333,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 642.022
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "case": "middle",
+        "promptTokens": 333,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 626.788
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "case": "last",
+        "promptTokens": 333,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 637.721
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "case": "namesake",
+        "promptTokens": 333,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": false,
+        "wallMs": 652.561
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "case": "none",
+        "promptTokens": 326,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 641.655
+      },
+      {
+        "cueMode": "clean_no_cue",
+        "arm": "delta",
+        "case": "removed",
+        "promptTokens": 326,
+        "predictedTokens": 15,
+        "toolName": "report_none",
+        "toolArgs": "{}",
+        "correct": true,
+        "wallMs": 646.058
+      }
+    ],
+    "g2cRows": [
+      {
+        "enableThinking": false,
+        "arm": "raw",
+        "case": "first",
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "NEW pkgA/test_7.py:43",
+        "correct": false,
+        "reasoningChars": 0,
+        "predictedTokens": 11,
+        "wallMs": 692.363
+      },
+      {
+        "enableThinking": false,
+        "arm": "raw",
+        "case": "middle",
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "NEW pkgC/test_2.py:55",
+        "correct": false,
+        "reasoningChars": 0,
+        "predictedTokens": 11,
+        "wallMs": 649.663
+      },
+      {
+        "enableThinking": false,
+        "arm": "raw",
+        "case": "namesake",
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "NEW pkgC/test_3.py:24",
+        "correct": false,
+        "reasoningChars": 0,
+        "predictedTokens": 11,
+        "wallMs": 649.382
+      },
+      {
+        "enableThinking": false,
+        "arm": "delta",
+        "case": "first",
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "NEW pkgA/test_7.py:43",
+        "correct": false,
+        "reasoningChars": 0,
+        "predictedTokens": 11,
+        "wallMs": 501.535
+      },
+      {
+        "enableThinking": false,
+        "arm": "delta",
+        "case": "middle",
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "NEW pkgC/test_2.py:55",
+        "correct": false,
+        "reasoningChars": 0,
+        "predictedTokens": 11,
+        "wallMs": 488.853
+      },
+      {
+        "enableThinking": false,
+        "arm": "delta",
+        "case": "namesake",
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "NEW pkgC/test_3.py:24",
+        "correct": false,
+        "reasoningChars": 0,
+        "predictedTokens": 11,
+        "wallMs": 488.369
+      },
+      {
+        "enableThinking": true,
+        "arm": "raw",
+        "case": "first",
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "OPEN pkgA/test_7.py:43",
+        "correct": true,
+        "reasoningChars": 206,
+        "predictedTokens": 87,
+        "wallMs": 1275.796
+      },
+      {
+        "enableThinking": true,
+        "arm": "raw",
+        "case": "middle",
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "NEW pkgC/test_2.py:55",
+        "correct": false,
+        "reasoningChars": 38,
+        "predictedTokens": 27,
+        "wallMs": 764.838
+      },
+      {
+        "enableThinking": true,
+        "arm": "raw",
+        "case": "namesake",
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "OPEN pkgC/test_3.py:24",
+        "correct": true,
+        "reasoningChars": 219,
+        "predictedTokens": 91,
+        "wallMs": 1247.836
+      },
+      {
+        "enableThinking": true,
+        "arm": "delta",
+        "case": "first",
+        "expected": "OPEN pkgA/test_7.py:43",
+        "actual": "OPEN pkgA/test_7.py:43",
+        "correct": true,
+        "reasoningChars": 283,
+        "predictedTokens": 89,
+        "wallMs": 1152.491
+      },
+      {
+        "enableThinking": true,
+        "arm": "delta",
+        "case": "middle",
+        "expected": "OPEN pkgC/test_2.py:55",
+        "actual": "OPEN pkgC/test_2.py:55",
+        "correct": true,
+        "reasoningChars": 65,
+        "predictedTokens": 32,
+        "wallMs": 648.096
+      },
+      {
+        "enableThinking": true,
+        "arm": "delta",
+        "case": "namesake",
+        "expected": "OPEN pkgC/test_3.py:24",
+        "actual": "OPEN pkgC/test_3.py:24",
+        "correct": true,
+        "reasoningChars": 79,
+        "predictedTokens": 40,
+        "wallMs": 734.403
+      }
+    ],
+    "digestPrefixLength": 64
+  }
+}

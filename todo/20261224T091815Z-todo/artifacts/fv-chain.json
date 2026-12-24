@@ -1,0 +1,26 @@
+{
+  "suite": "fv-chain",
+  "ok": true,
+  "z3": [
+    {
+      "file": "fv/z3_commit_chain.smt2",
+      "sha256": "da542b5c2b136c2a00524197bd230d269bf32af22563c486849575e4716a8622",
+      "expectedUnsat": 2,
+      "lexedQueries": 2,
+      "ok": true,
+      "negativeControlsRejected": [
+        {
+          "name": "sat_injection",
+          "rejected": true,
+          "reason": "SOLVER_SAT"
+        },
+        {
+          "name": "zero_query_injection",
+          "rejected": true,
+          "reason": "ZERO_QUERIES"
+        }
+      ]
+    }
+  ],
+  "lean": null
+}

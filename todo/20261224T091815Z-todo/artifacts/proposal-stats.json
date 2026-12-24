@@ -1,0 +1,86 @@
+{
+  "kind": "proposal-stats",
+  "recheckExitCode": 0,
+  "typstBarDRepr": "\"equation(\\n  block: false,\\n  body: lr(body: sequence([|], [d], [|])),\\n)\"",
+  "barDBugConfirmed": true,
+  "sampleSizeComparison": {
+    "halfwidthN": 5673,
+    "power80N": 12365,
+    "ratioPowerToHalfwidth": 2.1796,
+    "radiusAtHalfwidthN": 0.049996,
+    "radiusAtPower80N": 0.033864
+  },
+  "tiedStochasticFailure": {
+    "admissible": false,
+    "strictWinFound": true,
+    "allProtectedPass": false,
+    "evaluations": [
+      {
+        "id": "task_pass_rate",
+        "kind": "protected_stochastic",
+        "upperBound": 0.154717,
+        "threshold": 0,
+        "passed": false,
+        "reason": "protected stochastic upperBound 0.15471735104347614 > tau 0"
+      },
+      {
+        "id": "followup_reads",
+        "kind": "behavior_target",
+        "upperBound": -0.095283,
+        "threshold": 0,
+        "passed": true,
+        "reason": "ok"
+      }
+    ]
+  },
+  "correctedGateExample": {
+    "admissible": true,
+    "strictWinFound": true,
+    "allProtectedPass": true,
+    "evaluations": [
+      {
+        "id": "task_pass_rate",
+        "kind": "protected_stochastic",
+        "upperBound": 0.063163,
+        "threshold": 0.1,
+        "passed": true,
+        "reason": "ok"
+      },
+      {
+        "id": "followup_reads",
+        "kind": "behavior_target",
+        "upperBound": -0.186837,
+        "threshold": 0,
+        "passed": true,
+        "reason": "ok"
+      }
+    ]
+  },
+  "coldWarmFlips": [
+    {
+      "caseName": "middle",
+      "arm": "plus",
+      "coldOk": 3,
+      "warmOk": 0,
+      "coldActuals": [
+        "OPEN pkgC/test_2.py:55"
+      ],
+      "warmActuals": [
+        "NEW pkgC/test_2.py:55"
+      ]
+    },
+    {
+      "caseName": "first",
+      "arm": "delta",
+      "coldOk": 0,
+      "warmOk": 3,
+      "coldActuals": [
+        "NEW pkgA/test_7.py:43"
+      ],
+      "warmActuals": [
+        "OPEN pkgA/test_7.py:43"
+      ]
+    }
+  ],
+  "dominanceSmtMissingJBehavior": true
+}

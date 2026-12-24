@@ -1,0 +1,104 @@
+{
+  "kind": "proposal-code",
+  "sanitize120B": {
+    "maxBytes": 120,
+    "actualLines": 5,
+    "actualBytes": 1616,
+    "overflowFactor": 13.47,
+    "truncated": true
+  },
+  "sanitizeEdgeCases": [
+    {
+      "label": "budget_120B",
+      "maxBytes": 120,
+      "actualBytes": 1616,
+      "exceededBudget": true
+    },
+    {
+      "label": "budget_1B",
+      "maxBytes": 1,
+      "actualBytes": 1616,
+      "exceededBudget": true
+    },
+    {
+      "label": "cjk_utf8_3x",
+      "maxBytes": 300,
+      "actualBytes": 1981,
+      "exceededBudget": true
+    },
+    {
+      "label": "single_huge_line",
+      "maxBytes": 120,
+      "actualBytes": 8059,
+      "exceededBudget": true
+    }
+  ],
+  "shellAstVsRegex": [
+    {
+      "command": "rg \"foo|head\" src/",
+      "regexMatched": false,
+      "astHasPipeline": false,
+      "falsePositive": false
+    },
+    {
+      "command": "echo \"status: ok | grep error\"",
+      "regexMatched": true,
+      "astHasPipeline": false,
+      "falsePositive": true
+    },
+    {
+      "command": "cat <<'EOF'\nalpha | sort\nEOF",
+      "regexMatched": true,
+      "astHasPipeline": false,
+      "falsePositive": true
+    },
+    {
+      "command": "rg foo src/ | head -n 5",
+      "regexMatched": true,
+      "astHasPipeline": true,
+      "falsePositive": false
+    }
+  ],
+  "experimentUtf8AndMarker": {
+    "utf8SplitInvalidBytes": true,
+    "markerCollisionSpoofedCount": 2
+  },
+  "previewEdgeProbes": {
+    "piSurrogateSplit": false,
+    "qwenSurrogateSplit": true,
+    "doubleEscapeRatio": 2.002
+  },
+  "w405NearLimitFiles": [
+    {
+      "path": "src/core/autofix/autofix.ts",
+      "lines": 494,
+      "headroom": 6
+    },
+    {
+      "path": "src/cli/hooks/pi/evaluate.ts",
+      "lines": 494,
+      "headroom": 6
+    },
+    {
+      "path": "src/pty/sanitize.ts",
+      "lines": 339,
+      "headroom": 161
+    },
+    {
+      "path": "src/pty/tui-diff.ts",
+      "lines": 440,
+      "headroom": 60
+    },
+    {
+      "path": "src/pty/session/helpers.ts",
+      "lines": 424,
+      "headroom": 76
+    },
+    {
+      "path": "src/pty/session/io.ts",
+      "lines": 376,
+      "headroom": 124
+    }
+  ],
+  "digest": "3f35965987f6cb44bc4bc35f08e83b621515fdcd3d3c3996be1435b2a44ae1ad"
+}
