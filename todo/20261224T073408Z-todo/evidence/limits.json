@@ -1,0 +1,29 @@
+{
+  "sizes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    8,
+    64
+  ],
+  "widths": [
+    1,
+    80,
+    1000,
+    16384
+  ],
+  "caps": [
+    1,
+    120,
+    1024,
+    8192
+  ],
+  "count": 112,
+  "overflow": 68,
+  "duplicated": 28,
+  "phantom": 38,
+  "description": 669,
+  "gateSoft": 610
+}

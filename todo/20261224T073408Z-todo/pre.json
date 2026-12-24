@@ -1,0 +1,33 @@
+{
+  "phase": "pre",
+  "strict": true,
+  "ok": true,
+  "error_count": 0,
+  "warning_count": 0,
+  "errors": [],
+  "warnings": [],
+  "summary": {
+    "goals": 1,
+    "evidences": 18,
+    "algos": 5,
+    "layers": 4,
+    "modules": 13,
+    "fns": 26,
+    "reqs": 12,
+    "mandatory_reqs": 12,
+    "mandatory_pass": 0,
+    "binary_reqs": 12,
+    "formula_reqs": 7,
+    "fv_reqs": 7,
+    "live_reqs": 12,
+    "todos": 9,
+    "todos_verified": 0,
+    "probes": 0,
+    "deltas": 0,
+    "module_dag_acyclic": true,
+    "fn_dag_acyclic": true,
+    "todo_dag_acyclic": true,
+    "avg_scatter": 2.0,
+    "avg_cohesion": 0.6795
+  }
+}

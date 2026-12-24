@@ -1,0 +1,47 @@
+[
+  {
+    "state": "ready",
+    "timeout": false,
+    "cut": false,
+    "ok": true,
+    "isError": false,
+    "hasFix": false,
+    "bytes": 157,
+    "outputBytes": 0,
+    "saw17": false
+  },
+  {
+    "state": "ready",
+    "timeout": true,
+    "cut": false,
+    "ok": false,
+    "isError": true,
+    "hasFix": true,
+    "bytes": 344,
+    "outputBytes": 2,
+    "saw17": true
+  },
+  {
+    "state": "ready",
+    "timeout": false,
+    "cut": true,
+    "ok": true,
+    "isError": false,
+    "hasFix": false,
+    "bytes": 2300,
+    "outputBytes": 2063,
+    "saw17": false
+  },
+  {
+    "state": "exited",
+    "exit": 7,
+    "timeout": false,
+    "cut": false,
+    "ok": true,
+    "isError": false,
+    "hasFix": true,
+    "bytes": 230,
+    "outputBytes": 0,
+    "saw17": false
+  }
+]

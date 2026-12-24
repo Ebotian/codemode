@@ -1,0 +1,201 @@
+{
+  "piHash": "61d52b6581710e9a38a668c9faf5cebd8b678afeb788467bd27fcf41676bec22",
+  "piTrials": 182,
+  "blocked": [
+    {
+      "diagnostic": "E106",
+      "n": 155,
+      "observed": 145,
+      "repeated": 13,
+      "args": 112546,
+      "results": 57836,
+      "nextArgs": 98858
+    },
+    {
+      "diagnostic": "W203",
+      "n": 139,
+      "observed": 128,
+      "repeated": 0,
+      "args": 43464,
+      "results": 32294,
+      "nextArgs": 49437
+    },
+    {
+      "diagnostic": "E101",
+      "n": 86,
+      "observed": 81,
+      "repeated": 3,
+      "args": 45617,
+      "results": 24320,
+      "nextArgs": 59053
+    },
+    {
+      "diagnostic": "W204",
+      "n": 55,
+      "observed": 55,
+      "repeated": 8,
+      "args": 19765,
+      "results": 17040,
+      "nextArgs": 33326
+    },
+    {
+      "diagnostic": "E004",
+      "n": 43,
+      "observed": 42,
+      "repeated": 1,
+      "args": 49152,
+      "results": 9210,
+      "nextArgs": 34196
+    },
+    {
+      "diagnostic": "E202",
+      "n": 2,
+      "observed": 2,
+      "repeated": 1,
+      "args": 417,
+      "results": 264,
+      "nextArgs": 442
+    }
+  ],
+  "pty": [
+    {
+      "state": "error",
+      "n": 113,
+      "nextRead": 18,
+      "nextSend": 68,
+      "nextSendError": 50,
+      "sameScriptSendError": 39,
+      "differentScriptSendError": 11
+    },
+    {
+      "state": "ok",
+      "n": 549,
+      "nextRead": 74,
+      "nextSend": 414,
+      "nextSendError": 29,
+      "sameScriptSendError": 11,
+      "differentScriptSendError": 18
+    }
+  ],
+  "outer": [
+    {
+      "state": "error",
+      "n": 15,
+      "withError": 15,
+      "empty": 0
+    },
+    {
+      "state": "ok",
+      "n": 496,
+      "withError": 85,
+      "empty": 0
+    }
+  ],
+  "tails": [
+    {
+      "n": 10156,
+      "args": 6373828,
+      "results": 19264114,
+      "large": 438,
+      "largeBytes": 7170437
+    }
+  ],
+  "qwen": [
+    {
+      "mode": "dual",
+      "evidence": "replay",
+      "runs": 27,
+      "atif": null,
+      "observed": 8462,
+      "flags": null
+    },
+    {
+      "mode": "single",
+      "evidence": "atif-summary",
+      "runs": 54,
+      "atif": 5315,
+      "observed": 0,
+      "flags": 167
+    },
+    {
+      "mode": "single",
+      "evidence": "hooks",
+      "runs": 2,
+      "atif": null,
+      "observed": 184,
+      "flags": null
+    },
+    {
+      "mode": "single",
+      "evidence": "qwen",
+      "runs": 8,
+      "atif": 728,
+      "observed": 728,
+      "flags": 26
+    }
+  ],
+  "pairs": [
+    {
+      "model": "deepseek-flash",
+      "tasks": 19,
+      "waitHits": 85,
+      "affected": 8
+    },
+    {
+      "model": "qwen3.8-flash",
+      "tasks": 19,
+      "waitHits": 32,
+      "affected": 10
+    }
+  ],
+  "qwenShell": [
+    {
+      "n": 537,
+      "results": 2149996,
+      "large": 57,
+      "largeBytes": 764059
+    }
+  ],
+  "other": [
+    {
+      "source": "agy",
+      "records": 76,
+      "cm": 0
+    },
+    {
+      "source": "claude",
+      "records": 36,
+      "cm": 0
+    },
+    {
+      "source": "codex",
+      "records": 4,
+      "cm": 0
+    },
+    {
+      "source": "common",
+      "records": 3173,
+      "cm": 40
+    },
+    {
+      "source": "kimi",
+      "records": 923,
+      "cm": 0
+    },
+    {
+      "source": "opencode",
+      "records": 10,
+      "cm": 59
+    },
+    {
+      "source": "pi",
+      "records": 65,
+      "cm": 9404
+    },
+    {
+      "source": "qwen",
+      "records": 57,
+      "cm": 0
+    }
+  ]
+}
