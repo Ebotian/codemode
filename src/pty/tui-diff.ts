@@ -1,3 +1,4 @@
+import { sliceUtf8Safe, utf8ByteLength } from "../interaction/ops/codec.ts";
 import { type FieldScore, OnlineBayesFocus, parseNumericToken } from "./tui-bayes.ts";
 import type { ExtractedTuiFrame, TuiPane, TuiRow } from "./tui-extract.ts";
 
@@ -23,6 +24,7 @@ export interface RenderTuiOptions {
   readonly full?: boolean;
   readonly focusPane?: number;
   readonly maxLines?: number;
+  readonly maxBytes?: number;
 }
 
 export interface RenderTuiResult {
@@ -143,15 +145,21 @@ function renderFullFrame(
     }
   }
 
+  const renderedText = out.join("\n");
+  const finalText =
+    opts.maxBytes !== undefined && utf8ByteLength(renderedText) > opts.maxBytes
+      ? sliceUtf8Safe(renderedText, Math.max(0, opts.maxBytes))
+      : renderedText;
+
   return {
-    text: out.join("\n"),
+    text: finalText,
     next: {
       lastFrame: frame,
       lastKeysBar: frame.keysBar,
       bayes: state.bayes,
       frameCount: state.frameCount + 1,
     },
-    truncated,
+    truncated: truncated || finalText.length < renderedText.length,
     omittedLines,
     logCommand,
   };
@@ -425,15 +433,21 @@ export function renderTuiFrame(
     );
   }
 
+  const deltaText = out.join("\n");
+  const finalDeltaText =
+    opts.maxBytes !== undefined && utf8ByteLength(deltaText) > opts.maxBytes
+      ? sliceUtf8Safe(deltaText, Math.max(0, opts.maxBytes))
+      : deltaText;
+
   return {
-    text: out.join("\n"),
+    text: finalDeltaText,
     next: {
       lastFrame: frame,
       lastKeysBar: frame.keysBar,
       bayes: state.bayes,
       frameCount: state.frameCount + 1,
     },
-    truncated: false,
+    truncated: finalDeltaText.length < deltaText.length,
     omittedLines: 0,
     logCommand: null,
   };

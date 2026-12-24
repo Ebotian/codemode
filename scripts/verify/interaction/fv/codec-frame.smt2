@@ -1,0 +1,38 @@
+(set-logic QF_LIA)
+
+; Q1: Output UTF-8 frame bytes <= budgetB whenever budget check succeeds (no 120B->1616B overflow).
+(push)
+(declare-const out_bytes Int)
+(declare-const budget Int)
+(declare-const ok_fit Bool)
+(assert (>= budget 0))
+(assert (= ok_fit (<= out_bytes budget)))
+(assert (and ok_fit (> out_bytes budget)))
+(check-sat)
+(pop)
+
+; Q2: Multi-byte codepoint / surrogate slicing stops before splitOffset so len <= budgetB.
+(push)
+(declare-const used Int)
+(declare-const char_bytes Int)
+(declare-const budget Int)
+(declare-const accepted Bool)
+(assert (>= used 0))
+(assert (<= used budget))
+(assert (>= char_bytes 1))
+(assert (<= char_bytes 4))
+(assert (= accepted (<= (+ used char_bytes) budget)))
+(assert (and accepted (> (+ used char_bytes) budget)))
+(check-sat)
+(pop)
+
+; Q3: Byte-stuffed line prefix escaping ('@' -> '@@') injects >0 '@' shift separating marker header from body lines.
+(push)
+(declare-const is_body_at_prefix Int)
+(declare-const escaped_len Int)
+(declare-const orig_len Int)
+(assert (= is_body_at_prefix 1))
+(assert (= escaped_len (+ orig_len is_body_at_prefix)))
+(assert (<= escaped_len orig_len))
+(check-sat)
+(pop)

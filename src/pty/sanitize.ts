@@ -1,3 +1,5 @@
+import { sliceUtf8Safe, utf8ByteLength } from "../interaction/ops/codec.ts";
+
 export interface AltScreenTransition {
   readonly entered: boolean;
   readonly exited: boolean;
@@ -290,50 +292,71 @@ export function truncateLinesBudget(
   logHintId: string,
   startLineNumber: number,
 ): BudgetResult {
-  const totalBytes = lines.reduce((acc, l) => acc + l.length + 1, 0);
-  if (lines.length <= maxLines && totalBytes <= maxBytes) {
+  const safeMaxBytes = Math.max(0, Math.floor(maxBytes));
+  const measureLines = (arr: readonly string[]): number =>
+    arr.length === 0 ? 0 : utf8ByteLength(arr.join("\n"));
+
+  const totalBytes = measureLines(lines);
+  if (lines.length <= maxLines && totalBytes <= safeMaxBytes) {
     return { lines, truncated: false, omittedLines: 0, logCommand: null };
   }
 
-  const effectiveMaxLines = Math.max(8, Math.min(maxLines, lines.length));
-  let headCount = Math.max(4, Math.floor(effectiveMaxLines * 0.4));
-  let tailCount = Math.max(4, effectiveMaxLines - headCount - 1);
+  const effectiveMaxLines = Math.max(1, Math.min(maxLines, lines.length));
+  let headCount = Math.max(0, Math.floor(effectiveMaxLines * 0.4));
+  let tailCount = Math.max(0, effectiveMaxLines - headCount - 1);
   if (headCount + tailCount >= lines.length) {
-    headCount = Math.max(2, Math.floor(lines.length / 2) - 1);
-    tailCount = Math.max(2, lines.length - headCount - 2);
+    headCount = Math.max(0, Math.floor(lines.length / 2) - 1);
+    tailCount = Math.max(0, lines.length - headCount - 1);
   }
 
-  const shrinkToBytes = (): { head: number; tail: number } => {
-    let h = headCount;
-    let t = tailCount;
-    const calcBytes = (hh: number, tt: number): number => {
-      let sum = 80;
-      for (let i = 0; i < hh; i++) sum += (lines[i]?.length ?? 0) + 1;
-      for (let i = lines.length - tt; i < lines.length; i++) sum += (lines[i]?.length ?? 0) + 1;
-      return sum;
-    };
-    while (calcBytes(h, t) > maxBytes && h + t > 4) {
-      if (t >= h && t > 2) t--;
-      else if (h > 2) h--;
-      else break;
-    }
-    return { head: h, tail: t };
+  const buildMarker = (
+    h: number,
+    t: number,
+  ): { readonly marker: string; readonly logCommand: string; readonly omitted: number } => {
+    const omitted = Math.max(1, lines.length - h - t);
+    const omitStart = startLineNumber + h;
+    const omitEnd = omitStart + omitted - 1;
+    const logCommand = `cm-pty log ${logHintId} --lines ${omitStart}-${omitEnd}`;
+    const marker = `... [omitted ${omitted} lines; inspect: ${logCommand}]`;
+    return { marker, logCommand, omitted };
   };
 
-  const sized = shrinkToBytes();
-  const h = sized.head;
-  const t = sized.tail;
-  const omitted = Math.max(1, lines.length - h - t);
-  const omitStart = startLineNumber + h;
-  const omitEnd = omitStart + omitted - 1;
-  const logCommand = `cm-pty log ${logHintId} --lines ${omitStart}-${omitEnd}`;
-  const marker = `... [omitted ${omitted} lines; inspect: ${logCommand}]`;
+  let h = headCount;
+  let t = tailCount;
+  const candidateFor = (hh: number, tt: number): readonly string[] => {
+    const { marker } = buildMarker(hh, tt);
+    return [...lines.slice(0, hh), marker, ...(tt > 0 ? lines.slice(lines.length - tt) : [])];
+  };
 
-  const resultLines: string[] = [...lines.slice(0, h), marker, ...lines.slice(lines.length - t)];
+  while (measureLines(candidateFor(h, t)) > safeMaxBytes && h + t > 0) {
+    if (t >= h && t > 0) t--;
+    else if (h > 0) h--;
+    else break;
+  }
+
+  const built = buildMarker(h, t);
+  let resultLines: string[] = [...candidateFor(h, t)];
+
+  if (h === 0 && t === 0) {
+    const markerBytes = utf8ByteLength(built.marker);
+    const firstLine = lines[0] ?? "";
+    const remForHead = safeMaxBytes - markerBytes - 4;
+    if (markerBytes <= safeMaxBytes && remForHead >= 16 && firstLine.length > 0) {
+      const headPreview = `${sliceUtf8Safe(firstLine, remForHead)}...`;
+      resultLines = [headPreview, built.marker];
+    } else if (markerBytes > safeMaxBytes) {
+      resultLines = safeMaxBytes === 0 ? [] : [sliceUtf8Safe(built.marker, safeMaxBytes)];
+    }
+  }
+
+  if (measureLines(resultLines) > safeMaxBytes) {
+    resultLines = safeMaxBytes === 0 ? [] : [sliceUtf8Safe(resultLines.join("\n"), safeMaxBytes)];
+  }
+
   return {
     lines: resultLines,
     truncated: true,
-    omittedLines: omitted,
-    logCommand,
+    omittedLines: built.omitted,
+    logCommand: built.logCommand,
   };
 }
