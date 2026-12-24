@@ -53,7 +53,7 @@ export interface CmPtyInput {
   readonly pane?: number | undefined;
   readonly cols?: number | undefined;
   readonly rows?: number | undefined;
-  readonly lines?: string | undefined;
+  readonly lines?: string | number | undefined;
   readonly tail?: number | undefined;
   readonly full?: boolean | undefined;
   readonly rawGrid?: boolean | undefined;
@@ -126,7 +126,7 @@ export const CM_PTY_INPUT_VALIDATORS: Readonly<Record<string, FieldValidator>> =
   pane: isInt,
   cols: isInt,
   rows: isInt,
-  lines: isStr,
+  lines: (v) => isStr(v) || isInt(v),
   tail: isInt,
   full: isBool,
   rawGrid: isBool,

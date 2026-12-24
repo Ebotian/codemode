@@ -49,7 +49,7 @@ export const cmPtyParamsSchema = Type.Object(
     pane: Type.Optional(Type.Integer()),
     cols: Type.Optional(Type.Integer()),
     rows: Type.Optional(Type.Integer()),
-    lines: Type.Optional(Type.String()),
+    lines: Type.Optional(Type.Union([Type.String(), Type.Integer()])),
     tail: Type.Optional(Type.Integer()),
     full: Type.Optional(Type.Boolean()),
     rawGrid: Type.Optional(Type.Boolean()),

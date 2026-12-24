@@ -34,15 +34,33 @@ export {
 };
 
 function parseLineRange(
-  raw: string,
+  raw: string | number,
 ):
   | { readonly ok: true; readonly start: number; readonly end: number }
   | { readonly ok: false; readonly error: string } {
-  const m = /^(\d+)-(\d+)$/.exec(raw);
-  if (m === null) {
-    return { ok: false, error: `lines expects A-B range, got '${raw}'` };
+  if (typeof raw === "number") {
+    if (!Number.isSafeInteger(raw) || raw < 1) {
+      return { ok: false, error: `lines expects positive integer N or A-B range, got '${raw}'` };
+    }
+    return { ok: true, start: 1, end: raw };
   }
-  return { ok: true, start: Number(m[1]), end: Number(m[2]) };
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const end = Number(trimmed);
+    if (end >= 1) {
+      return { ok: true, start: 1, end };
+    }
+  }
+  const m = /^(\d+)-(\d+)$/.exec(trimmed);
+  if (m === null) {
+    return { ok: false, error: `lines expects positive integer N or A-B range, got '${raw}'` };
+  }
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  if (start < 1 || end < start) {
+    return { ok: false, error: `lines expects 1 <= A <= B, got '${raw}'` };
+  }
+  return { ok: true, start, end };
 }
 
 export const CM_PTY_DEFAULT_TIMEOUT_MS = 15_000;
@@ -201,7 +219,11 @@ export function buildDaemonPayload(
       if (params.lines !== undefined) {
         const range = parseLineRange(params.lines);
         if (!range.ok) {
-          return { ok: false, error: range.error, fix: "use A-B integer range e.g. '1-40'" };
+          return {
+            ok: false,
+            error: range.error,
+            fix: "use positive integer N (1..N) or A-B range e.g. '1-40'",
+          };
         }
         req.startLine = range.start;
         req.endLine = range.end;
@@ -257,7 +279,11 @@ export function buildDaemonPayload(
       if (params.lines !== undefined) {
         const range = parseLineRange(params.lines);
         if (!range.ok) {
-          return { ok: false, error: range.error, fix: "use A-B integer range e.g. '1-40'" };
+          return {
+            ok: false,
+            error: range.error,
+            fix: "use positive integer N (1..N) or A-B range e.g. '1-40'",
+          };
         }
         req.startLine = range.start;
         req.endLine = range.end;

@@ -177,11 +177,23 @@ export function parseLineRange(
 ):
   | { readonly ok: true; readonly start: number; readonly end: number }
   | { readonly ok: false; readonly error: string } {
-  const m = /^(\d+)-(\d+)$/.exec(raw);
-  if (m === null) {
-    return { ok: false, error: `--lines expects A-B range, got '${raw}'` };
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const end = Number(trimmed);
+    if (end >= 1) {
+      return { ok: true, start: 1, end };
+    }
   }
-  return { ok: true, start: Number(m[1]), end: Number(m[2]) };
+  const m = /^(\d+)-(\d+)$/.exec(trimmed);
+  if (m === null) {
+    return { ok: false, error: `--lines expects positive integer N or A-B range, got '${raw}'` };
+  }
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  if (start < 1 || end < start) {
+    return { ok: false, error: `--lines expects 1 <= A <= B, got '${raw}'` };
+  }
+  return { ok: true, start, end };
 }
 
 export function tryConsumeCommonFlag(

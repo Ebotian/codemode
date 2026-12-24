@@ -132,4 +132,21 @@ describe("REQ-TIME-003: cm_pty step timeout defaults & ceiling", () => {
       rmSync(logDir, { recursive: true, force: true });
     }
   });
+
+  test("normalizes single-integer lines N to 1-N on screen/log and rejects invalid ranges", () => {
+    for (const action of ["screen", "log"] as const) {
+      for (const lines of [40, "40", "1-40"] as const) {
+        const res = buildDaemonPayload({ action, id: "s1", lines }, "/tmp");
+        expect(res.ok, `${action} lines=${String(lines)}`).toBe(true);
+        if (res.ok) {
+          expect(res.payload.startLine).toBe(1);
+          expect(res.payload.endLine).toBe(40);
+        }
+      }
+      for (const bad of [0, -5, "0", "10-5", "abc"] as const) {
+        const res = buildDaemonPayload({ action, id: "s1", lines: bad }, "/tmp");
+        expect(res.ok, `${action} bad lines=${String(bad)}`).toBe(false);
+      }
+    }
+  });
 });
