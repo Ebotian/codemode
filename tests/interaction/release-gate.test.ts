@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { runInteractionDriftCheck } from "../../scripts/verify/interaction/drift-check.ts";
 
@@ -20,14 +22,24 @@ describe("REQ-INT-14/16: L5 full 17-module Dual-DAG drift and release CLI gate",
   });
 
   test("executes verify CLI for fv dominance/fallback and live coverage/fallback cleanly", () => {
-    for (const argv of [
-      ["bun", "scripts/verify/interaction/verify.ts", "fv", "coverage"],
-      ["bun", "scripts/verify/interaction/verify.ts", "fv", "dominance"],
-      ["bun", "scripts/verify/interaction/verify.ts", "fv", "fallback"],
-      ["bun", "scripts/verify/interaction/verify.ts", "live", "fallback"],
-    ]) {
-      const r = Bun.spawnSync(argv, { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
-      expect(r.exitCode, `${argv.join(" ")}: ${r.stderr.toString()}`).toBe(0);
+    const outDir = mkdtempSync(path.join(os.tmpdir(), "cm-verify-gate-"));
+    try {
+      for (const argv of [
+        ["bun", "scripts/verify/interaction/verify.ts", "fv", "coverage"],
+        ["bun", "scripts/verify/interaction/verify.ts", "fv", "dominance"],
+        ["bun", "scripts/verify/interaction/verify.ts", "fv", "fallback"],
+        ["bun", "scripts/verify/interaction/verify.ts", "live", "fallback"],
+      ]) {
+        const r = Bun.spawnSync(argv, {
+          cwd: ROOT,
+          env: { ...process.env, CM_VERIFY_ARTIFACT_DIR: outDir },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        expect(r.exitCode, `${argv.join(" ")}: ${r.stderr.toString()}`).toBe(0);
+      }
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
     }
   });
 });

@@ -4,7 +4,9 @@ import { type DomainEndpoints, dominates } from "../../../src/interaction/base/m
 import { runLiveGpuAndCpuHarness } from "./gpu-harness.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../../..");
-const ARTIFACT_DIR = path.join(ROOT, "todo/20261224T101505Z-todo/artifacts/verify");
+const ARTIFACT_DIR =
+  process.env.CM_VERIFY_ARTIFACT_DIR?.trim() ||
+  path.join(ROOT, "todo/20261224T101505Z-todo/artifacts/verify");
 const LEAN_BIN = "/home/ebt/.elan/toolchains/leanprover--lean4---v4.36.0/bin/lean";
 const LEAN_FILE = path.join(ROOT, "todo/20261224T091815Z-todo/fv/StatisticalBounds.lean");
 
