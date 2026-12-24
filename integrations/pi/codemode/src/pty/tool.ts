@@ -39,9 +39,11 @@ export function registerCmPtyTool(
       outputSchema: cmPtyOutputSchema,
       async execute(_toolCallId, params, signal, _onUpdate, ctx) {
         const res = await executeCmPtyCore(params, ctx.cwd, ptyClient, cache, signal);
+        const serialized = JSON.stringify(res.structured);
+        const projectionUtf8Bytes = Buffer.byteLength(serialized, "utf8");
         return {
-          content: [{ type: "text" as const, text: JSON.stringify(res.structured) }],
-          details: res.structured,
+          content: [{ type: "text" as const, text: serialized }],
+          details: { ...res.structured, projectionUtf8Bytes },
           structuredContent: res.structured,
           ...(res.isError ? { isError: true } : {}),
         };

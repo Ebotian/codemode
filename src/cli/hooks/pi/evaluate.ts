@@ -1,16 +1,10 @@
 import path from "node:path";
-import {
-  type AppliedFixRecord,
-  autofixCodemodeScript,
-  autofixShellCommand,
-  R_MANUAL,
-  R_SAFETY,
-} from "../../../core/autofix/autofix.ts";
+import { type AppliedFixRecord, autofixShellCommand } from "../../../core/autofix/autofix.ts";
 import type { BoundaryContext, ReadonlyCheckFn } from "../../../core/boundary.ts";
 import type { ToolAvailabilityOverride } from "../../../core/config/tool-probe.ts";
 import type { CmConfig } from "../../../core/config.ts";
 import { evaluateCodemode, evaluateCommand, evaluatePathWrite } from "../../../core/engine.ts";
-import { extractCodemodeAllowCodes } from "../../../core/pragma/codemode.ts";
+import { invokeTree } from "../../../interaction/host/script.ts";
 import { buildHookCommandConfig, formatBlockedJsonl, resolveHookCwd } from "../common.ts";
 import {
   buildPiBoundary,
@@ -19,6 +13,16 @@ import {
   runReadonlyExecAsync,
 } from "./boundary.ts";
 import {
+  CODEMODE_KEYS,
+  evaluateCodemodeHookPayload,
+  extractSingleActiveKey,
+  makeInternalDeny,
+  type PiHookDecision,
+  type PiHookPayload,
+  type PiHookRewrite,
+  withId,
+} from "./evaluate-codemode.ts";
+import {
   buildPiConfig,
   normalizeGlobs,
   type PiHookPolicy,
@@ -26,31 +30,16 @@ import {
   validatePiHookPolicy,
 } from "./policy.ts";
 
-export type { AppliedFixRecord, CachedReadonlyVerdict, CachedTddEntry, PiHookPolicy };
-
-export interface PiHookPayload {
-  readonly id?: string | number;
-  readonly cwd?: string;
-  readonly toolName: string;
-  readonly input?: Record<string, unknown>;
-  readonly parentToolCallId?: string;
-  readonly policy?: PiHookPolicy;
-}
-
-export interface PiHookRewrite {
-  readonly key: string;
-  readonly value: string;
-  readonly fixes: readonly AppliedFixRecord[];
-}
-
-export type PiHookDecision =
-  | {
-      readonly id?: string | number;
-      readonly decision: "allow";
-      readonly exemptCodes?: readonly ("W203" | "W204")[];
-      readonly rewrite?: PiHookRewrite;
-    }
-  | { readonly id?: string | number; readonly decision: "deny"; readonly reason: string };
+export {
+  type AppliedFixRecord,
+  type CachedReadonlyVerdict,
+  type CachedTddEntry,
+  evaluateCodemodeHookPayload,
+  type PiHookDecision,
+  type PiHookPayload,
+  type PiHookPolicy,
+  type PiHookRewrite,
+};
 
 export interface PiHookEvalContext {
   readonly availableTools?: ToolAvailabilityOverride;
@@ -59,56 +48,7 @@ export interface PiHookEvalContext {
 
 const GATED_TOOLS = new Set(["bash", "codemode", "write", "edit"]);
 const BASH_KEYS = ["command", "cmd", "CommandLine"] as const;
-const CODEMODE_KEYS = ["code", "script"] as const;
 const PATH_KEYS = ["path", "filePath", "Path"] as const;
-
-function makeInternalDeny(id: string | number | undefined, reason: string): PiHookDecision {
-  const line = JSON.stringify({
-    blocked: true,
-    code: "HOOK_INTERNAL",
-    reason: reason.slice(0, 240),
-  });
-  return id !== undefined
-    ? { id, decision: "deny", reason: line }
-    : { decision: "deny", reason: line };
-}
-
-function withId(
-  id: string | number | undefined,
-  res:
-    | {
-        readonly decision: "allow";
-        readonly exemptCodes?: readonly ("W203" | "W204")[];
-        readonly rewrite?: PiHookRewrite;
-      }
-    | { readonly decision: "deny"; readonly reason: string },
-): PiHookDecision {
-  return id !== undefined ? { id, ...res } : res;
-}
-
-function extractSingleActiveKey(
-  input: Record<string, unknown> | undefined,
-  allowedKeys: readonly string[],
-):
-  | { readonly ok: true; readonly key: string; readonly value: string }
-  | { readonly ok: false; readonly reason: string } {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) {
-    return { ok: false, reason: "gated tool input must be a plain object" };
-  }
-  const present = allowedKeys.filter((k) => input[k] !== undefined);
-  if (present.length === 0) {
-    return { ok: false, reason: `missing required input key (${allowedKeys.join("|")})` };
-  }
-  if (present.length > 1) {
-    return { ok: false, reason: `conflicting input keys: ${present.join(", ")}` };
-  }
-  const key = present[0] ?? "";
-  const val = input[key];
-  if (typeof val !== "string" || val.trim().length === 0) {
-    return { ok: false, reason: `input.${key} must be a non-empty string` };
-  }
-  return { ok: true, key, value: val };
-}
 
 export function parsePiHookPayload(
   rawStdin: string,
@@ -245,97 +185,43 @@ export function evaluateBashHookPayload(
   });
 }
 
-export function evaluateCodemodeHookPayload(
-  reqId: string | number | undefined,
-  input: Record<string, unknown> | undefined,
-  cwd: string,
-  boundary: BoundaryContext,
-  hasRoConstraint: boolean,
-  hookConfig: CmConfig,
-  availableTools?: ToolAvailabilityOverride,
-  autofixMode: "on" | "off" = "off",
-  cwdUncertain = false,
-): PiHookDecision {
-  const field = extractSingleActiveKey(input, CODEMODE_KEYS);
-  if (!field.ok) return makeInternalDeny(reqId, field.reason);
-  const code = field.value;
-  const verdict = evaluateCodemode(
+function checkScriptBypass(cwd: string, parentCallId: string | undefined): void {
+  invokeTree(
     {
-      code,
-      sourceName: "codemode.js",
-      cwd,
-      boundary,
-      allowDynamicShell: true,
-      checkStaticPathWrites: hasRoConstraint,
-      ...(availableTools !== undefined ? { availableTools } : {}),
+      certificate: null,
+      runtime: {
+        hostVersion: "pi-hook",
+        modelId: "uncertified",
+        quant: "none",
+        templateSha256: "none",
+        kvCacheType: "none",
+        probeRev: 1,
+        domainId: "pi-script",
+        nowUtc: "20261224T000000Z",
+      },
+      domains: [],
+      kTotal: 1,
     },
-    hookConfig,
-  );
-  if (autofixMode === "off") {
-    if (verdict.ok) {
-      const exemptCodes = extractCodemodeAllowCodes(
-        code,
-        hookConfig.toolPriority.hookGate !== "strict",
-      );
-      return withId(
-        reqId,
-        exemptCodes.length > 0 ? { decision: "allow", exemptCodes } : { decision: "allow" },
-      );
-    }
-    return withId(reqId, {
-      decision: "deny",
-      reason: formatBlockedJsonl(verdict.diagnostics, "codemode", hookConfig),
-    });
-  }
-
-  // Keep original redline & manual veto authority before attempting TS erasure / autofix
-  const hasVeto = verdict.diagnostics.some(
-    (d) => d.severity === "error" && (R_SAFETY.has(d.code) || R_MANUAL.has(d.code)),
-  );
-  if (hasVeto) {
-    return withId(reqId, {
-      decision: "deny",
-      reason: formatBlockedJsonl(verdict.diagnostics, "codemode", hookConfig),
-    });
-  }
-
-  const fixed = autofixCodemodeScript(
-    code,
     {
-      cwd,
-      ...(cwdUncertain ? { cwdUncertain: true } : {}),
-      boundary,
-      hookConfig,
-      ...(availableTools !== undefined ? { availableTools } : {}),
+      parentCallId: parentCallId ?? "root",
+      childCallId: "codemode",
+      action: "exec",
+      input: {},
+      vetoCodes: [],
+      activeScope: {
+        scopeId: "pi-script",
+        actor: "pi",
+        cwd,
+        epoch: 0,
+        permissions: new Set(["read", "exec"]),
+        expiresAtUtc: "20261231T000000Z",
+      },
+      nowUtc: "20261224T000000Z",
+      rawLines: [],
+      childErrorConsumedByParent: false,
+      budgetBytes: 0,
     },
-    hasRoConstraint,
-    verdict,
   );
-  if (fixed.ok) {
-    const exemptCodes = extractCodemodeAllowCodes(
-      fixed.rewritten,
-      hookConfig.toolPriority.hookGate !== "strict",
-    );
-    return withId(reqId, {
-      decision: "allow",
-      ...(exemptCodes.length > 0 ? { exemptCodes } : {}),
-      ...(fixed.changed
-        ? { rewrite: { key: field.key, value: fixed.rewritten, fixes: fixed.fixes } }
-        : {}),
-    });
-  }
-  const rawDeny =
-    fixed.diagnostics !== undefined && fixed.diagnostics.length > 0
-      ? fixed.diagnostics
-      : verdict.diagnostics;
-  const denyDiags = rawDeny.filter((d) => d.severity === "error");
-  if (denyDiags.length > 0) {
-    return withId(reqId, {
-      decision: "deny",
-      reason: formatBlockedJsonl(denyDiags, "codemode", hookConfig),
-    });
-  }
-  return makeInternalDeny(reqId, fixed.reason ?? "codemode autofix rejected");
 }
 
 export function evaluateParsedPiPayload(
@@ -394,6 +280,7 @@ export function evaluateParsedPiPayload(
       cwdUncertain,
     );
   }
+  checkScriptBypass(cwd, payload.parentToolCallId);
   return evaluateCodemodeHookPayload(
     reqId,
     input,
@@ -487,7 +374,6 @@ export async function evaluatePiHookInputAsync(
   await Promise.all(
     [...pendingTargets].map((target) => runReadonlyExecAsync(execCmd, cwd, target, roCache)),
   );
-  // Fail-closed: any cache miss on re-check denies instead of allowing
   const cacheOnlyCheck: ReadonlyCheckFn = (absTarget) =>
     roCache.get(absTarget) ?? { blocked: true, reason: "readonlyExec cache miss (fail-closed)" };
   return evaluateParsedPiPayload(payload, ctx, cacheOnlyCheck);
