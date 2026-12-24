@@ -1,0 +1,28 @@
+id|name|edition|url|finding|boundary|test|req
+H1|HarnessTax|arXiv 2026 §9.3|https://arxiv.org/abs/2612.05657|八个模型、三类生产宿主、四项评测中，未用工具定义和重复传入上下文也产生成本。|价格、缓存和产品默认值依赖版本。|固定模型逐项移除可选说明，用完全不调用工具的任务测静态增量。|R02 R11
+H2|Same Model, Different Harness|arXiv 2026 摘要|https://arxiv.org/abs/2608.26218|同模型下，一组上下文与进度干预在紧窗口和宽窗口的效果有差异。|捆绑改动无法归因于单个截断器。|固定任务交叉窗口压力，分拆历史遮蔽与进度通知。|R12 R14
+H3|Beyond the Model|arXiv 2026 摘要|https://arxiv.org/abs/2609.32459|仓库生成实验中，压缩与通用子代理也可能损害表现。|仓库生成和局部修补的证据需求不同。|父子分工与压缩分别开关，检查子结果被消费后是否仍要补读。|R11 R12
+H4|Can Coding-Agent Leaderboards Tell Whether a Harness Advantage Is Model-Specific?|arXiv 2026 v1 四格定义|https://arxiv.org/html/2612.00693v1|比较宿主优势是否随模型改变，需要可比的两宿主、两模型四格。|填满标签仍可能存在任务、配置或版本混杂。|先枚举同源四格，再在相同任务上对四格分别配对。|R03 R12 R14
+F1|ToolSandbox|arXiv 2024 摘要|https://arxiv.org/abs/2408.04682|状态依赖与缺信息会改变下一步可用操作，可用中间里程碑判定进展。|相同参数在不同状态可能对应不同意图。|克隆前序状态，仅改一个依赖，验证别名修复能拒绝无效分支。|R04 R09
+F2|Beyond Function Calling · ToolBench-X|arXiv 2026 摘要|https://arxiv.org/abs/2606.25819|把规格、调用、执行、输出和信息源冲突分开注入。|可恢复故障不能覆盖不可判定目标。|每类保留正常、可恢复、必须停止三份夹具。|R04 R11
+F3|Loud Failures, Quiet Failures|arXiv 2026 v1 故障条件表|https://arxiv.org/html/2610.10062v1|显式失败与貌似合理的错误返回对故障发现提出不同要求。|察觉异常、发起重试、恢复成功须分别判断。|固定真实状态，注入旧成功回执、错对象和真实空成功，比较误报与恢复。|R04 R11
+Q1|Unbiased Learning-to-Rank with Biased Feedback|arXiv 2016 摘要|https://arxiv.org/abs/1608.04468|点击标签受展示位置影响，逆倾向方法依赖可估计的展示过程。|后查可能是核实或目标变化，历史库缺已知展示概率。|禁止用历史频率伪造倾向。受控随机换位与无关目标对照另采。|R02 R05
+Q2|Squeez|arXiv 2026 v1 任务与评测|https://arxiv.org/html/2604.04979v1|用当前任务焦点挑选小段逐字证据，分开度量保留和开销。|含合成测试的片段指标不能保证整项任务无损。|以当前显式查询定位，和诊断词及首尾等预算对照，加入目标切换。|R05
+Q3|Lost in the Middle|TACL 2024|https://aclanthology.org/2024.tacl-1.9/|长上下文问答与检索中，相关信息的位置会影响使用。|不能据此重排有时序的终端日志。|仅移动互相独立的同长证据块，测首中尾正确选取率。|R05 R08
+Q4|SWE-Pruner Pro|arXiv 2026 摘要|https://arxiv.org/abs/2607.18213|利用模型内部表示判断代码上下文的相关性。|封闭接口通常不暴露这类状态，难作跨模型前提。|只作能力上限参照，禁用内部张量后复测主路径。|R05 R12
+W1|AsyncTool|arXiv 2026 摘要|https://arxiv.org/abs/2605.27995|多任务延迟返回下，等待和先处理其他任务都是可观测决策。|模拟延迟无法代替真实终端和取消竞态。|在真实慢任务旁放一个独立可读任务，分别记录进展和饥饿。|R06
+W2|Building Interactive Real-Time Agents with Asynchronous I/O and Speculative Tool Calling|arXiv 2026 摘要|https://arxiv.org/abs/2605.13360|云端实验报告提速同时伴有准确率损失。|允许质量交换的目标和这里的约束不同。|只比较已授权的等待与并行读取，禁止猜测执行，用速度改善且正确率下降作负控。|R06 R13
+W3|Stop Means Stop|arXiv 2026 摘要|https://arxiv.org/abs/2607.14166|框架报告暂停时，其他并行分支仍可能产生效果。|需要覆盖所有可提交路径，单看暂停事件不足。|用独立接收端记录取消前后提交，覆盖同批兄弟任务和迟到回执。|R07 R15
+B1|RTK core|工程文档 develop 浮动|https://github.com/rtk-ai/rtk/blob/develop/src/core/README.md|提供过滤、输出取回与统计设施。|缓存命中和估算 token 无法证明模型已见关键内容。|以轮换、禁存和错误取回为反例，按最终投影重计。|R08 R15
+B2|Qwen Code · truncateAndSaveToFile|本机源码 37f8e85 行72–235|file:///home/ebt/qwen-code/packages/core/src/tools/truncation.ts|按行与 JS 字符预算构造预览，截断时可将全文保存供取回。|调用点、包装和外部截断仍可改变可见内容。|同一长单行分别放置开头与结尾哨兵，校验落盘和最终显示差异。|R02 R08
+C6|CodeAct|arXiv 2024 摘要|https://arxiv.org/abs/2402.01030|以可执行代码表达一组操作，并通过执行结果继续交互。|解释器、权限与模型编程能力有成本。|同意图比较原生逐步、已有脚本和工具内纯组合，计入生成与失败恢复。|R09 R10
+C7|An LLM Compiler for Parallel Function Calling|arXiv 2023 摘要|https://arxiv.org/abs/2312.04511|显式依赖图使独立操作可以并发调度。|参数没有引用关系仍可能共享状态。|同对象别名、隐藏工作目录和中途版本变化都应阻止合并。|R07 R09
+C8|Agent Workflow Memory|arXiv 2024 摘要|https://arxiv.org/abs/2409.07429|从历史任务抽象可重复使用的网页工作流。|经常出现的步骤并不保证语义等价。|提名时对比最近轨迹和抽象模板，候选执行仍需对象与效果证明。|R03 R09
+C9|From Trajectories to Workflows|REALM 2026|https://aclanthology.org/2026.realm-1.78/|把重复经历整理为有限的工作流，在两个交互环境比较任务成功与记忆成本。|模拟环境缺少真实文件变更和权限切换。|对成功及失败前缀做成对挖掘，按模板整组留出，禁止自动复演。|R03 R09
+C10|Code execution with MCP for efficient agents|Anthropic 工程文章 2025|https://www.anthropic.com/engineering/code-execution-with-mcp|在执行层筛选中间数据，按需发现工具。|示例依赖执行环境，发现步骤本身也会产生调用。|测零调用、首次发现、重复使用和筛选错误四类成本，不引入强制协议。|R09 R11
+G1|Notation Matters|arXiv 2026 v1 并行与多轮结果|https://arxiv.org/html/2605.29676v1|输入压缩与输出改写可有不同结果，格式错误会在并行和多轮交互中放大。|特定格式和开放模型上的数值无法迁移到全部 tokenizer。|拆成只改输入、只改生成、都改和都不改，追踪首个解析错误后的整链。|R08 R10 R14
+G2|SchemaFill|arXiv 2026 摘要|https://arxiv.org/abs/2610.07086|在解码端利用参数槽位并行生成和验证。|服务器加速不能折算成模型少生成的参数。|分别测解码时间、原始输出 token、参数字节与恢复结果。|R10
+G3|Berkeley Function Calling Leaderboard|ICML 2025|https://proceedings.mlr.press/v267/patil25a.html|将函数调用评测扩展到多轮环境和多种调用模式。|仅解析成功不能保证最终操作正确。|并行交换顺序、工具无关、缺参和同名参数错绑均须验证最终状态。|R04 R10
+V1|Safe Policy Improvement with Baseline Bootstrapping|ICML 2019|https://proceedings.mlr.press/v97/laroche19a|离线策略改进对缺乏支持的状态动作保留基线约束。|这里没有论文所需的决策过程假设与保证。|比较稀疏回退和训练零丢失回退，用新组反例检验两者。|R05 R13 R15
+V2|τ-bench|arXiv 2024 摘要|https://arxiv.org/abs/2406.12045|按任务终态与多次运行的一致成功衡量可靠性。|终态相同仍可能经历重复写入，多次种子也有相关性。|记录三次全成功、首个有效动作、完整提交史与终态，按任务簇聚合。|R13 R14
+V3|Counterfactual Rollout Replay|arXiv 2026 摘要|https://arxiv.org/abs/2609.33875|恢复可分叉的执行环境，对替代动作继续运行，比较后续结果。|训练期方法依赖真实可恢复状态，日志本身无法提供。|只在隔离副本替换一个观察并各自续跑，禁止复制未来调用作因果结论。|R03 R14

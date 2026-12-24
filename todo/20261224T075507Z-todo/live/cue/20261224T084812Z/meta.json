@@ -1,0 +1,25 @@
+{
+ "device": "Vulkan1: AMD Radeon Pro W6800 (RADV NAVI21) (32752 MiB, 1317 MiB free)",
+ "exe": "/home/ebt/inference/build/llama/vulkan-opt/bin/llama-server",
+ "options": {
+  "--n-gpu-layers": "99",
+  "--override-tensor": "per_layer_token_embd=CPU",
+  "--spec-type": "draft-mtp",
+  "--spec-draft-n-max": "2",
+  "--cache-type-k": "q8_0",
+  "--cache-type-v": "q8_0"
+ },
+ "build_info": "b4-5612da1",
+ "model_alias": "Qwen4-35B-A3B-Heretic-v3:Q4_K_XL",
+ "model_path": "/home/ebt/inference/weights/llm/qwen4-35b-a3b-heretic-v3/Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-Q4_K_XL-00001-of-00002.gguf",
+ "total_slots": 1,
+ "pid": 124279,
+ "pci": "0000:03:00.0",
+ "template_sha256": "529011739d28ea415eb66acad3f93e30e7b62c1b6706b90958ed8519efeb53c3",
+ "files": {
+  "tasks.py": "501507eebab2e8c9ceaf596a9cfabbe4bc295c98301a5f37e4028db6abf3b0e5",
+  "cue.py": "5ec7fd4d57bcd3fd00980cff1fe197bebea5219ccb8898fb14f3e51ba86f0734",
+  "gpu.py": "1911c31d06c9a2415ae4e3585a2b785011ebd7ec2582b5e5934a59913b680feb",
+  "score.py": "1a09ba72f56a81c6d29ae4ca752aada2d95490d2b11498eaabb6194bd7bbfb5b"
+ }
+}

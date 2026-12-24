@@ -1,0 +1,15 @@
+harness,n,baseline,learned,changed,gain,loss
+antigravity,10,5,4,5,0,1
+claude,61,49,48,7,0,1
+claude-code,2101,1451,1456,75,9,4
+codex,524,307,307,1,0,0
+commandcode,1,1,1,0,0,0
+copilot-cli,70,52,52,6,1,1
+gemini,2,1,1,0,0,0
+kimi,359,239,240,41,5,4
+omp,124,94,95,5,1,0
+openclaw,21,11,11,5,0,0
+opencode,101,69,69,14,1,1
+pi,211,152,152,4,0,0
+qwen,183,138,139,21,2,1
+rsi-snapshot,17,12,12,1,0,0

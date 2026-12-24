@@ -1,0 +1,152 @@
+[
+  {
+    "name": "ascii",
+    "method": "pi_head",
+    "rawB": 5010,
+    "previewB": 0,
+    "stringJsonB": 2,
+    "wrapperB": null,
+    "first": false,
+    "last": false
+  },
+  {
+    "name": "ascii",
+    "method": "pi_tail",
+    "rawB": 5010,
+    "previewB": 1024,
+    "stringJsonB": 1026,
+    "wrapperB": null,
+    "first": false,
+    "last": true
+  },
+  {
+    "name": "ascii",
+    "method": "qwen_both",
+    "rawB": 5010,
+    "previewB": 236,
+    "stringJsonB": 244,
+    "wrapperB": 616,
+    "first": true,
+    "last": false
+  },
+  {
+    "name": "cjk",
+    "method": "pi_head",
+    "rawB": 15010,
+    "previewB": 0,
+    "stringJsonB": 2,
+    "wrapperB": null,
+    "first": false,
+    "last": false
+  },
+  {
+    "name": "cjk",
+    "method": "pi_tail",
+    "rawB": 15010,
+    "previewB": 1024,
+    "stringJsonB": 1026,
+    "wrapperB": null,
+    "first": false,
+    "last": true
+  },
+  {
+    "name": "cjk",
+    "method": "qwen_both",
+    "rawB": 15010,
+    "previewB": 612,
+    "stringJsonB": 620,
+    "wrapperB": 990,
+    "first": true,
+    "last": false
+  },
+  {
+    "name": "utf8",
+    "method": "pi_head",
+    "rawB": 2410,
+    "previewB": 0,
+    "stringJsonB": 2,
+    "wrapperB": null,
+    "first": false,
+    "last": false
+  },
+  {
+    "name": "utf8",
+    "method": "pi_tail",
+    "rawB": 2410,
+    "previewB": 1024,
+    "stringJsonB": 1026,
+    "wrapperB": null,
+    "first": false,
+    "last": true
+  },
+  {
+    "name": "utf8",
+    "method": "qwen_both",
+    "rawB": 2410,
+    "previewB": 2410,
+    "stringJsonB": 2412,
+    "wrapperB": 2410,
+    "first": true,
+    "last": true
+  },
+  {
+    "name": "multi",
+    "method": "pi_head",
+    "rawB": 9297,
+    "previewB": 1010,
+    "stringJsonB": 1051,
+    "wrapperB": null,
+    "first": true,
+    "last": false
+  },
+  {
+    "name": "multi",
+    "method": "pi_tail",
+    "rawB": 9297,
+    "previewB": 1002,
+    "stringJsonB": 1041,
+    "wrapperB": null,
+    "first": false,
+    "last": true
+  },
+  {
+    "name": "multi",
+    "method": "qwen_both",
+    "rawB": 9297,
+    "previewB": 1022,
+    "stringJsonB": 1067,
+    "wrapperB": 1402,
+    "first": true,
+    "last": true
+  },
+  {
+    "name": "escaped",
+    "method": "pi_head",
+    "rawB": 5010,
+    "previewB": 0,
+    "stringJsonB": 2,
+    "wrapperB": null,
+    "first": false,
+    "last": false
+  },
+  {
+    "name": "escaped",
+    "method": "pi_tail",
+    "rawB": 5010,
+    "previewB": 1024,
+    "stringJsonB": 2046,
+    "wrapperB": null,
+    "first": false,
+    "last": true
+  },
+  {
+    "name": "escaped",
+    "method": "qwen_both",
+    "rawB": 5010,
+    "previewB": 236,
+    "stringJsonB": 432,
+    "wrapperB": 618,
+    "first": true,
+    "last": false
+  }
+]

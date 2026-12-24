@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>跨 Agent 行为研究 · 证据浏览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f7f4;color:#163749;font:15px/1.6 system-ui,sans-serif}main{max-width:1360px;margin:auto;padding:32px 4vw}header{display:flex;justify-content:space-between;align-items:center;color:#006b60;font:bold 13px monospace;letter-spacing:.07em}
+h1{margin:16px 0 4px;font-size:clamp(26px,3vw,40px)}p{margin:5px 0 17px;color:#526674}.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:end}label{display:grid;font-size:13px;gap:4px;color:#486372}select,input,button{color:#173949;font:inherit;background:white;border:1px solid #c5d5cf;padding:9px 13px;border-radius:7px;height:44px}button{cursor:pointer}button:hover{background:#e4f2ed}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:22px 0}article{background:white;border:1px solid #d9e3de;padding:13px 18px;border-radius:10px;color:#526674;font-size:13px}b{display:block;font-size:23px;line-height:1.3;color:#00675c;font-variant-numeric:tabular-nums}.box{max-height:54vh;overflow:auto;border-radius:10px;border:1px solid #d9e3de}table{width:100%;border-spacing:0;font-size:14px;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums;background:white}th,td{padding:9px 13px;border-bottom:1px solid #edf0ef}th{background:#14394a;color:white;position:sticky;top:0;z-index:1;cursor:pointer}tr:hover{background:#eef8f4}.num{text-align:right}.loss{color:#ac4326;font-weight:bold}.bar{background:linear-gradient(90deg,#ceece6 var(--w),transparent var(--w))}small{display:block;margin-top:12px;color:#506771}#why{background:#e9f1ee;padding:11px 14px;border-left:3px solid #18877c;font-size:14px}
+</style>
+<main><header><span>AGENT INTERFACES　/　01</span><span>2026.12.24　离线快照</span></header>
+<h1>哪些行为值得工具接管？</h1><p>5,637 条规范记录　·　516,352 次顶层调用　·　25,928 次嵌套调用　·　点击列名排序</p>
+<div class="controls"><label>观察维度<select id="view"><option value="cell">来源 × 宿主 × 模型</option><option value="source">全来源</option><option value="harness">宿主标签</option><option value="model">模型标签</option><option value="sensitivity">整组移除实验</option><option value="holdout_both">架构族与模型族同时留出</option><option value="holdout_harness">留一宿主标签</option><option value="holdout_model">留一模型标签</option></select></label>
+<label>行为信号<select id="dim"></select></label><label>筛选名称，空格表示同时满足<input id="term" type="search" placeholder="例如 deepseek 或 qwen"></label><button id="reset">重置</button></div>
+<section id="cards"></section><p id="why"></p><div class="box"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+<small>缺分母显示 —。标签不代表独立模型或任务。敏感性行彼此重叠，不汇总。候选命中和离线字节差不能证明真实行为收益。交叉表只含观察到调用的组合，无调用记录见全来源页。所有数据均为本地计数。</small></main>
+<script>
+const db=__DATA__,q=id=>document.getElementById(id);
+const metrics=[
+['01 改参后转成功','corrected','changedAfterError','仅同工具且前次结果在下一条动作之前。分母是改参且下次状态可判的错误链。状态成功不证明意图未变。'],
+['02 下一搜索词出现','anchor','queries','前次结果超过 1,024 B，下一次是可提取简单词的搜索。命中表示原文已有此词。'],
+['02 首尾保留','split','anchor','首尾各 512 B。分母仅含确认在原文出现的后查词。'],
+['03 静默轮询','quiet','poll','空输入中匹配仍在运行且无新输出的标准回执。其他宿主可能使用不同的等待接口。'],
+['03 等待回执重复','waitSame','waitNext','同名等待类工具相邻、结果在先，两次非空回执相同。未证明任务 ID 相同。'],
+['04 可逆差分缩短','codecDelta','codecBytes','同工具相邻结果，含差分头，按字节统计。未包含状态管理与跨轮恢复成本。'],
+['05 成功轨迹中的组合','winPipes','winShell','仅在公共 worked 或试次满分的可读命令中统计管道阶段词法候选。'],
+['06 路径复用','pathRepeat','pathFields','按记录、工具、字段检验最近一次长度至少 12 字符的路径类值。相同文本不保证同一文件。'],
+['06 可逆输入差分','editSaved','editB','每次变更前后精确重建。字节量是表示实验，不代表模型能正确生成差分。']];
+metrics.forEach((m,i)=>q('dim').add(new Option(m[0],i)));q('dim').value=7;
+const labels={source:'来源',harness:'宿主',model:'模型',family:'模型族',architecture:'架构族',sensitivity:'移除条件',top:'顶层动作',records:'记录',members:'记录成员',n:'锚点',baseline:'原可见',learned:'候选可见',gain:'新增',loss:'丢失',num:'分子',den:'分母',pct:'比例'};
+let order='top',dir=-1;
+function el(tag,s,cls=''){const x=document.createElement(tag);x.textContent=s;x.className=cls;return x}
+const fmt=v=>v.toLocaleString('en-US');
+function draw(){
+const v=q('view').value,cv=v.startsWith('holdout'),spec=metrics[+q('dim').value],terms=q('term').value.toLowerCase().trim().split(/\s+/);
+q('dim').disabled=cv;
+let keys=Object.keys(db[v][0]).filter(k=>['source','harness','model','architecture','family','sensitivity'].includes(k));
+let fields=cv?['n','baseline','learned','gain','loss']:[['cell','model'].includes(v)?'members':'records','top','num','den','pct'];
+let data=db[v].filter(r=>terms.every(t=>keys.some(k=>r[k].toLowerCase().includes(t)))).map(r=>({...r,num:+r[spec[1]],den:+r[spec[2]],pct:+r[spec[2]]?100*r[spec[1]]/r[spec[2]]:null}));
+if(!keys.concat(fields).includes(order))order=cv?'n':'top';
+data.sort((a,b)=>a[order]===null?1:b[order]===null?-1:dir*(keys.includes(order)?a[order].localeCompare(b[order]):a[order]-b[order]));
+let sum=k=>data.reduce((x,r)=>x+Number(r[k]),0);
+q('cards').replaceChildren();
+for(let [s,t] of [['显示分组',data.length],...(v==='sensitivity'?[]:cv?[['原可见',sum('baseline')],['候选可见',sum('learned')],['新增',sum('gain')],['丢失',sum('loss')]]:[['顶层调用',sum('top')],['分子',sum('num')],['分母',sum('den')],['加权比例',sum('den')?(100*sum('num')/sum('den')).toFixed(2)+'%':'—']])]){
+const a=el('article',s);a.prepend(el('b',fmt(t)));q('cards').append(a)}
+q('why').textContent=cv?'离线同预算实验。即使净增加，只要丢掉已有命中就拒绝替换。联合留出要求训练侧既不同架构族，也不同模型族。':spec[3];
+const tr=el('tr','');for(let k of keys.concat(fields)){const th=el('th',labels[k]+(order===k?(dir===1?' ↑':' ↓'):''),keys.includes(k)?'':'num');th.onclick=()=>{dir=order===k?-dir:-1;order=k;draw()};tr.append(th)}q('head').replaceChildren(tr);
+q('rows').replaceChildren();for(let row of data){const r=el('tr','');for(let k of keys.concat(fields)){let td=el('td',keys.includes(k)?row[k]:k==='pct'?(row[k]===null?'—':row[k].toFixed(2)+'%'):fmt(+row[k]),keys.includes(k)?'':'num');if(k==='loss'&&+row[k])td.classList.add('loss');if(k==='pct'&&row[k]){td.classList.add('bar');td.style.setProperty('--w',row[k]+'%')}r.append(td)}q('rows').append(r)}
+}
+for(let id of ['view','dim','term'])q(id).oninput=draw;
+q('reset').onclick=()=>{q('view').value='cell';q('dim').value=7;q('term').value='';order='top';dir=-1;draw()};draw();
+</script></html>
