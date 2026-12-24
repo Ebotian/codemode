@@ -1,0 +1,37 @@
+(set-logic QF_LIA)
+
+; Q1: Any field drift (drift_count > 0), revocation, expiry, or bad sig forces bypass (active == false).
+(push)
+(declare-const drift_count Int)
+(declare-const revoked Bool)
+(declare-const expired Bool)
+(declare-const sig_ok Bool)
+(declare-const dom_ok Bool)
+(declare-const active Bool)
+(assert (or (> drift_count 0) revoked expired (not sig_ok) (not dom_ok)))
+(assert (= active (and (= drift_count 0) (not revoked) (not expired) sig_ok dom_ok)))
+(assert active)
+(check-sat)
+(pop)
+
+; Q2: Whenever mode is bypass (not active), emitted deltaBytes must be 0.
+(push)
+(declare-const active Bool)
+(declare-const delta_bytes Int)
+(assert (not active))
+(assert (= delta_bytes (ite active 48 0)))
+(assert (not (= delta_bytes 0)))
+(check-sat)
+(pop)
+
+; Q3: Active path implies both valid cert binding (sig_ok & drift_count == 0) AND dominance passed (dom_ok).
+(push)
+(declare-const drift_count Int)
+(declare-const sig_ok Bool)
+(declare-const dom_ok Bool)
+(declare-const active Bool)
+(assert (= active (and (= drift_count 0) sig_ok dom_ok)))
+(assert active)
+(assert (or (> drift_count 0) (not sig_ok) (not dom_ok)))
+(check-sat)
+(pop)
