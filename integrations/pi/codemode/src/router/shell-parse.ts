@@ -4,6 +4,7 @@ export interface ParsedShellSegment {
   readonly raw: string;
   readonly tokens: string[];
   readonly hasFeed: boolean;
+  readonly heredocBody?: string;
 }
 
 export function quotePosixArg(arg: string): string {
@@ -146,15 +147,19 @@ export function hasBatchGdbFlags(tokens: readonly string[]): boolean {
   );
 }
 
-interface PendingHeredoc {
+interface HeredocSpec {
   readonly delim: string;
   readonly stripTabs: boolean;
+}
+
+interface PendingHeredoc extends HeredocSpec {
+  readonly segIndex: number;
 }
 
 function tryReadHeredocDelim(
   command: string,
   ltIndex: number,
-): { readonly spec: PendingHeredoc; readonly nextIndex: number } | null {
+): { readonly spec: HeredocSpec; readonly nextIndex: number } | null {
   if (command[ltIndex] !== "<" || command[ltIndex + 1] !== "<") return null;
   if (command[ltIndex + 2] === "<") return null;
   let pos = ltIndex + 2;
@@ -185,13 +190,15 @@ function tryReadHeredocDelim(
   return { spec: { delim, stripTabs }, nextIndex: pos };
 }
 
-function skipHeredocBodies(
+function readHeredocBodies(
   command: string,
   startIndex: number,
   heredocs: readonly PendingHeredoc[],
-): number {
+): { readonly nextIndex: number; readonly bySeg: ReadonlyMap<number, string> } {
   let pos = startIndex;
+  const bySeg = new Map<number, string>();
   for (const hd of heredocs) {
+    const bodyLines: string[] = [];
     while (pos < command.length) {
       const nl = command.indexOf("\n", pos);
       const lineEnd = nl === -1 ? command.length : nl;
@@ -201,9 +208,30 @@ function skipHeredocBodies(
       if (candidate === hd.delim) {
         break;
       }
+      bodyLines.push(lineRaw);
+    }
+    const body = bodyLines.join("\n");
+    if (body.length > 0) {
+      const prev = bySeg.get(hd.segIndex);
+      bySeg.set(hd.segIndex, prev === undefined ? body : `${prev}\n${body}`);
     }
   }
-  return pos;
+  return { nextIndex: pos, bySeg };
+}
+
+function attachHeredocBodies(
+  segments: ParsedShellSegment[],
+  bySeg: ReadonlyMap<number, string>,
+): void {
+  for (const [idx, body] of bySeg) {
+    const seg = segments[idx];
+    if (seg !== undefined) {
+      segments[idx] = {
+        ...seg,
+        heredocBody: seg.heredocBody !== undefined ? `${seg.heredocBody}\n${body}` : body,
+      };
+    }
+  }
 }
 
 export function splitTopLevelShellSegments(command: string): ParsedShellSegment[] {
@@ -257,7 +285,9 @@ export function splitTopLevelShellSegments(command: string): ParsedShellSegment[
       if (i >= command.length) break;
       flush(false);
       if (pendingHeredocs.length > 0) {
-        i = skipHeredocBodies(command, i + 1, pendingHeredocs) - 1;
+        const res = readHeredocBodies(command, i + 1, pendingHeredocs);
+        attachHeredocBodies(segments, res.bySeg);
+        i = res.nextIndex - 1;
         pendingHeredocs = [];
       }
       continue;
@@ -266,7 +296,7 @@ export function splitTopLevelShellSegments(command: string): ParsedShellSegment[
       segHasFeed = true;
       const hd = tryReadHeredocDelim(command, i);
       if (hd !== null) {
-        pendingHeredocs.push(hd.spec);
+        pendingHeredocs.push({ ...hd.spec, segIndex: segments.length });
         cur += command.slice(i, hd.nextIndex);
         i = hd.nextIndex - 1;
         continue;
@@ -277,7 +307,9 @@ export function splitTopLevelShellSegments(command: string): ParsedShellSegment[
     if (ch === "\n") {
       flush(false);
       if (pendingHeredocs.length > 0) {
-        i = skipHeredocBodies(command, i + 1, pendingHeredocs) - 1;
+        const res = readHeredocBodies(command, i + 1, pendingHeredocs);
+        attachHeredocBodies(segments, res.bySeg);
+        i = res.nextIndex - 1;
         pendingHeredocs = [];
       }
       continue;

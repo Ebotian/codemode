@@ -1,5 +1,6 @@
 import { type Diagnostic, formatShellRepro } from "../../core/diagnostics/diagnostic.ts";
 import type { InlineScript, InspectedCommand } from "../../frontends/shell/unwrap.ts";
+import { collectShellSocketCorpus, isAllowedPythonSleep, isAllowedShellSleep } from "./sleep.ts";
 
 const FALLIBLE_PIPE_PRODUCERS = new Set([
   "g++",
@@ -218,22 +219,30 @@ function isPureToolInfoQuery(commandName: string, argVals: readonly string[]): b
   );
 }
 
-function isFallibleProducer(cmd: InspectedCommand): boolean {
-  const argVals = cmd.args.map((w) => w.value);
-  if (isPureToolInfoQuery(cmd.commandName, argVals)) {
+export function isFalliblePipeProducer(
+  commandName: string,
+  rawHead: string,
+  argVals: readonly string[],
+): boolean {
+  if (isPureToolInfoQuery(commandName, argVals)) {
     return false;
   }
-  if (/\.so(?:\.\d+)*$/.test(cmd.commandName)) {
+  if (/\.so(?:\.\d+)*$/.test(commandName)) {
     return false;
   }
-  if (FALLIBLE_PIPE_PRODUCERS.has(cmd.commandName)) {
+  if (FALLIBLE_PIPE_PRODUCERS.has(commandName)) {
     return true;
   }
-  const rawHead = cmd.allWords[0]?.value ?? "";
   return (
     (rawHead.startsWith("./") || rawHead.startsWith("/")) &&
-    !SAFE_ABSOLUTE_PRODUCERS.has(cmd.commandName)
+    !SAFE_ABSOLUTE_PRODUCERS.has(commandName)
   );
+}
+
+function isFallibleProducer(cmd: InspectedCommand): boolean {
+  const argVals = cmd.args.map((w) => w.value);
+  const rawHead = cmd.allWords[0]?.value ?? "";
+  return isFalliblePipeProducer(cmd.commandName, rawHead, argVals);
 }
 
 function splitShortFlags(args: readonly string[]): Set<string> {
@@ -282,39 +291,6 @@ function isDangerousRmTarget(target: string): boolean {
   );
 }
 
-function isShortSocketPacingSleep(
-  lines: readonly string[],
-  lineIdx: number,
-  fullCode: string,
-  activeLine: string,
-): boolean {
-  const sleepMatch = /\b(?:time|asyncio)\.sleep\s*\(\s*([0-9]*\.?[0-9]+)\s*\)/.exec(activeLine);
-  if (sleepMatch === null) return false;
-  const val = Number(sleepMatch[1]);
-  if (!Number.isFinite(val) || val <= 0 || val > 0.5) return false;
-  if (!/\b(?:socket|pwn|remote|process|sendall|sendline|send|recv)\b/.test(fullCode)) {
-    return false;
-  }
-  if (/\b(?:while|for)\b/.test(activeLine)) return false;
-
-  const currentIndent = (lines[lineIdx] ?? "").search(/\S|$/);
-  let minIndent = currentIndent;
-  for (let i = lineIdx - 1; i >= 0; i--) {
-    const raw = lines[i] ?? "";
-    const trimmed = raw.trim();
-    if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
-    const indent = raw.search(/\S|$/);
-    if (indent < minIndent) {
-      minIndent = indent;
-      if (/^(?:async\s+)?(?:while|for)\b/.test(trimmed)) {
-        return false;
-      }
-      if (minIndent === 0) break;
-    }
-  }
-  return true;
-}
-
 export function evaluateShellHygiene(
   commands: readonly InspectedCommand[],
   inlineScripts: readonly InlineScript[],
@@ -322,19 +298,26 @@ export function evaluateShellHygiene(
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   let cachedRepro: string | undefined;
+  let cachedSocketCorpus: string | undefined;
   const getRepro = (): string => {
     if (cachedRepro === undefined) {
       cachedRepro = formatShellRepro(fullCommand);
     }
     return cachedRepro;
   };
+  const getSocketCorpus = (): string => {
+    if (cachedSocketCorpus === undefined) {
+      cachedSocketCorpus = collectShellSocketCorpus(commands, inlineScripts);
+    }
+    return cachedSocketCorpus;
+  };
 
   for (const cmd of commands) {
     const argVals = cmd.args.map((w) => w.value);
     const flags = splitShortFlags(argVals);
 
-    // E101: sleep command
-    if (cmd.commandName === "sleep") {
+    // E101: sleep command (0s or <=0.5s non-loop socket pacing permitted)
+    if (cmd.commandName === "sleep" && !isAllowedShellSleep(cmd, getSocketCorpus())) {
       diagnostics.push({
         code: "E101",
         severity: "error",
@@ -471,7 +454,10 @@ export function evaluateShellHygiene(
       const commentIdx = lineText.indexOf("#");
       const active = commentIdx >= 0 ? lineText.slice(0, commentIdx) : lineText;
       const match = /\b(time|asyncio)\.sleep\s*\(/.exec(active);
-      if (match !== null && !isShortSocketPacingSleep(lines, i, script.code, active)) {
+      if (
+        match !== null &&
+        !isAllowedPythonSleep(lines, i, script.code, active, script.inLoop === true)
+      ) {
         diagnostics.push({
           code: "E101",
           severity: "error",

@@ -1,4 +1,5 @@
 import type { ShellNode } from "../../frontends/shell/ast.ts";
+import { scanActiveShellHazards } from "./admission-hazards.ts";
 
 export interface ClosedToken {
   readonly raw: string;
@@ -19,12 +20,10 @@ export interface ClosedSingleLineScan {
 
 const FORM_A_RE = /^[A-Za-z0-9_./:=+-]+$/;
 const BARE_SAFE_OUT_RE = /^[A-Za-z0-9_./:=+-]+$/;
-const REFLECTION_VAR_RE =
-  /\b(?:BASH_EXECUTION_STRING|SHELLOPTS|PIPESTATUS|BASHOPTS|BASH_COMMAND|BASH_ARGV|BASH_ARGC|LINENO)\b|\$_|\$\{_|\$-/;
-const SUBSHELL_OR_SUBST_RE = /\$\(|`|<\(|>\(/;
 const VIRTUAL_PATH_RE = /^\/(?:proc|sys|dev)(?:\/|$)/;
 
 export const DISALLOWED_E106_WRAPPERS = new Set(["command", "builtin", "exec", "env"]);
+export const DISALLOWED_E106_SHELL_SUBPROCESSES = new Set(["bash", "sh", "zsh"]);
 
 export const PASS_THROUGH_E106_WRAPPERS = new Set([
   "nohup",
@@ -41,9 +40,6 @@ export const DISALLOWED_E106_HEADS = new Set([
   "eval",
   "source",
   ".",
-  "bash",
-  "sh",
-  "zsh",
   "trap",
   "history",
   "fc",
@@ -64,10 +60,9 @@ export function checkGlobalPreconditions(
   root: ShellNode | null,
 ): string | null {
   if (raw.includes("\0") || raw.includes("\r")) return "contains NUL or CR";
-  if (raw.includes("$'") || raw.includes('$"')) return "contains ANSI-C or locale quote";
   if (issuesCount > 0) return "shell parse issues present";
-  if (SUBSHELL_OR_SUBST_RE.test(raw)) return "contains command/process substitution";
-  if (REFLECTION_VAR_RE.test(raw)) return "contains bash state/reflection variable";
+  const hazard = scanActiveShellHazards(raw);
+  if (hazard !== null) return hazard;
   if (root !== null && containsDisallowedCompound(root)) {
     return "contains subshell, group, or function construct";
   }

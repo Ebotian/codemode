@@ -64,9 +64,10 @@ export function collectSpansFromSourceFile(
       first !== undefined
         ? ts.flattenDiagnosticMessageText(first.messageText, " ")
         : "TypeScript parse error";
-    const fixHint = msg.includes("Unterminated string literal")
-      ? "fix JS syntax (use backticks `...` for multiline strings, or tools.write for scripts)"
-      : "fix JS/TS syntax error (check quotes, escapes, and commas)";
+    const fixHint =
+      msg.includes("Unterminated string literal") || msg.includes("Unterminated template literal")
+        ? "fix JS syntax (use backticks `...` for multiline strings, or tools.write for scripts)"
+        : "fix JS/TS syntax error (check quotes, escapes, and commas)";
     reject("E004", start, start + len, `TS parse error: ${msg}`, fixHint);
     return { ok: false, spans: [], diagnostics, hasTypeSyntax: false };
   }

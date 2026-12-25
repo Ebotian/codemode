@@ -34,6 +34,7 @@ import {
   createSessionStepMutable,
   finalizeStreamStep,
   finishSessionWaitStep,
+  hasNonEmptyExpect,
   resolveReadWaitOpts,
   resolveStepTimeoutMs,
   runStreamDeltaAndMutate,
@@ -163,6 +164,7 @@ export class PtySession {
     opts: {
       readonly expect?: string;
       readonly promptOverride?: RegExp | null;
+      readonly stripEcho?: string;
       readonly timeoutMs: number;
       readonly idleMs: number;
       readonly requireInitialByte: boolean;
@@ -298,6 +300,7 @@ export class PtySession {
     this.terminal.write(`${cleanCmd}\n`);
     const waitRes = await this.waitDelta(startCursor, {
       ...(opts.expect !== undefined ? { expect: opts.expect } : {}),
+      stripEcho: cleanCmd,
       timeoutMs: resolveStepTimeoutMs(opts.timeoutMs, this.profile.defaultSendTimeoutMs),
       idleMs: opts.idleMs ?? this.profile.idleSettleMs,
       requireInitialByte: true,
@@ -375,7 +378,7 @@ export class PtySession {
       this.mode === "stream" &&
       this.mutable.state === "ready" &&
       this.compiledPrompt !== null &&
-      opts.expect === undefined;
+      !hasNonEmptyExpect(opts.expect);
     let timedOut = false;
     if (
       !alreadyAtPrompt &&
@@ -398,6 +401,7 @@ export class PtySession {
     const startedAt = Date.now();
     const startCursor = this.streamBuf.getCursor();
     this.history.push(`# key ${keys.join(" ")}`);
+    if (this.mode === "stream") this.mutable.state = "running";
     this.terminal.write(encodeKeySequence(keys, this.vt100?.isAppCursorKeys() ?? false));
     const promptRegex = this.mode === "alt-screen" ? null : this.compiledPrompt;
     return this.awaitAndFinish(

@@ -5,6 +5,7 @@ import {
   formatShellRepro,
   type SourceSpan,
 } from "../../core/diagnostics/diagnostic.ts";
+import { getParseDiagnostics } from "./erasable-types.ts";
 import {
   containsCallTo,
   extractPathArg,
@@ -142,14 +143,61 @@ export function analyzeTypeScript(options: TsAnalyzeOptions): readonly Diagnosti
     code,
     ts.ScriptTarget.Latest,
     true,
-    getScriptKind(filePath),
+    mode === "codemode" ? ts.ScriptKind.TS : getScriptKind(filePath),
   );
   const diagnostics: Diagnostic[] = [];
   const suppressedTimerCalls = new Set<ts.Node>();
 
   const makeRepro = (
-    codeId: "E101" | "E104" | "E105" | "E401" | "E402" | "E403" | "W404" | "W405",
+    codeId: "E004" | "E101" | "E104" | "E105" | "E401" | "E402" | "E403" | "W404" | "W405",
   ): string => (mode === "codemode" ? formatShellRepro(code) : formatFileRepro(filePath, codeId));
+
+  if (mode === "codemode") {
+    const parseErrs = getParseDiagnostics(sf);
+    if (parseErrs.length > 0) {
+      const first = parseErrs[0];
+      const startOff = Math.max(0, Math.min(code.length, first?.start ?? 0));
+      const endOff = Math.max(
+        startOff,
+        Math.min(code.length, startOff + Math.max(1, first?.length ?? 1)),
+      );
+      const sPos = sf.getLineAndCharacterOfPosition(startOff);
+      const ePos = sf.getLineAndCharacterOfPosition(endOff);
+      const msg =
+        first !== undefined
+          ? ts.flattenDiagnosticMessageText(first.messageText, " ")
+          : "TypeScript parse error";
+      const fixHint =
+        msg.includes("Unterminated string literal") || msg.includes("Unterminated template literal")
+          ? "fix JS syntax (use backticks `...` for multiline strings, or tools.write for scripts)"
+          : "fix JS/TS syntax error (check quotes, escapes, and commas)";
+      const lineText = (code.split(/\r?\n/)[sPos.line] ?? "").trim();
+      const rawSlice =
+        code
+          .slice(startOff, Math.min(code.length, Math.max(endOff, startOff + 1)))
+          .split(/\r?\n/)[0]
+          ?.trim() ?? "";
+      diagnostics.push({
+        code: "E004",
+        severity: "error",
+        span: {
+          source: filePath,
+          startLine: sPos.line + 1,
+          startCol: sPos.character + 1,
+          endLine: ePos.line + 1,
+          endCol:
+            ePos.line === sPos.line
+              ? Math.max(sPos.character + 1, ePos.character + 1)
+              : ePos.character + 1,
+        },
+        message: `TS parse error: ${msg}`,
+        snippet: (rawSlice.length > 0 ? rawSlice : lineText).slice(0, 120),
+        fix: fixHint,
+        repro: makeRepro("E004"),
+      });
+      return diagnostics;
+    }
+  }
 
   if (mode === "file") {
     const lineCount = code.length === 0 ? 0 : code.split(/\r?\n/).length;

@@ -82,6 +82,7 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
   });
 
   pi.on("before_agent_start", (event) => {
+    ptyStepCache.clear();
     event.systemPromptOptions.sections.codemode_gate = buildGateSection({
       hasPty: ptyPath !== null,
       hasRo: policyCtrl.hasRoConstraint(),
@@ -90,7 +91,10 @@ export default function codemodeGateExtension(pi: ExtensionAPI): void {
     });
   });
 
-  pi.on("tool_call", createGateToolCallHandler({ pi, client, policyCtrl, router, exemptions }));
+  pi.on(
+    "tool_call",
+    createGateToolCallHandler({ pi, client, policyCtrl, router, exemptions, ptyStepCache }),
+  );
   pi.on("tool_result", createGateToolResultHandler(router, exemptions));
 
   policyCtrl.registerCmRoCommand();

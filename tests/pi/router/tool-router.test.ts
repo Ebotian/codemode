@@ -1,9 +1,27 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import path from "node:path";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolCallEvent,
+} from "@earendil-works/pi-coding-agent";
+import { CmPiClient } from "../../../integrations/pi/codemode/src/gate/client.ts";
+import {
+  CodemodeExemptionTracker,
+  createGateToolCallHandler,
+} from "../../../integrations/pi/codemode/src/gate/handlers.ts";
+import { PolicyController } from "../../../integrations/pi/codemode/src/gate/policy.ts";
+import { buildDaemonPayload } from "../../../integrations/pi/codemode/src/pty/core.ts";
 import {
   checkBashShouldUsePty,
   checkPtyShouldUseBash,
+  PtyStepCache,
   SessionToolRouter,
 } from "../../../integrations/pi/codemode/src/router/router.ts";
+import { resolveTmpBase } from "../../../scripts/verify/pi/env.ts";
+
+const DIST_CM = path.resolve(import.meta.dir, "../../../dist/cm");
 
 describe("tool-router daily CLI safety and routing precision", () => {
   test("ignores quoted multiline strings and heredocs that mention TUI or debugger names", () => {
@@ -53,6 +71,93 @@ describe("tool-router daily CLI safety and routing precision", () => {
 
     for (const routed of ["less a.txt", "vim a.txt", "top", "tracexec tui -- ls", "ncdu"]) {
       expect(checkBashShouldUsePty(routed)?.code).toBe("ROUTE_PTY");
+    }
+  });
+
+  test("only fires ROUTE_PTY on active python pty/pexpect executions, not heredoc file writes, and allows profile:'raw' python in cm_pty", () => {
+    const fileWriteHeredoc = [
+      "cd /tmp/pwn && cat > ov.py <<'PYEOF'",
+      "import pty",
+      "m, s = pty.openpty()",
+      "PYEOF",
+    ].join("\n");
+    expect(checkBashShouldUsePty(fileWriteHeredoc)).toBeNull();
+    expect(checkBashShouldUsePty('git commit -m "avoid pty.openpty false positive"')).toBeNull();
+    expect(checkBashShouldUsePty('rg "pty.openpty" src/')).toBeNull();
+    expect(
+      checkBashShouldUsePty("python3 - <<'EOF'\nimport pty\npty.spawn('/bin/sh')\nEOF")?.code,
+    ).toBe("ROUTE_PTY");
+
+    expect(checkPtyShouldUseBash(["python3", "listen1099.py"])?.code).toBe("ROUTE_BASH");
+    expect(checkPtyShouldUseBash(["python3", "listen1099.py"], "auto")?.code).toBe("ROUTE_BASH");
+    expect(checkPtyShouldUseBash(["python3", "listen1099.py"], "raw")).toBeNull();
+    const rawPayload = buildDaemonPayload(
+      { action: "open", profile: "raw", argv: ["python3", "listen1099.py"] },
+      "/tmp",
+    );
+    expect(rawPayload.ok).toBe(true);
+  });
+
+  test("PtyStepCache skips raw profile, explicit wait reads, interrupt, and non-cm_pty tool calls", async () => {
+    const cache = new PtyStepCache();
+    cache.record("rev", {
+      action: "open",
+      profile: "raw",
+      state: "ready",
+      output: "Listening on 0.0.0.0 4444",
+    });
+    expect(cache.tryShortCircuitRead("rev")).toBeNull();
+
+    cache.record("g1", {
+      action: "send",
+      profile: "gdb",
+      state: "ready",
+      output: "0x401000",
+    });
+    expect(cache.tryShortCircuitRead("g1", undefined, true)).toBeNull();
+    expect(cache.tryShortCircuitRead("g1", undefined, false)?.output).toBe("0x401000");
+
+    cache.record("g1", { action: "send", profile: "gdb", state: "ready", output: "ok" });
+    cache.syncAfterStep("interrupt", { id: "g1" }, { ok: true, id: "g1" });
+    expect(cache.tryShortCircuitRead("g1")).toBeNull();
+
+    const dir = mkdtempSync(path.join(resolveTmpBase(), "router-cache-"));
+    const client = new CmPiClient(DIST_CM);
+    try {
+      const fakePi = {
+        getFlag: () => undefined,
+        registerCommand: () => undefined,
+        registerFlag: () => undefined,
+        appendEntry: () => undefined,
+        on: () => undefined,
+      } as unknown as ExtensionAPI;
+      const handler = createGateToolCallHandler({
+        pi: fakePi,
+        client,
+        policyCtrl: new PolicyController(fakePi),
+        router: new SessionToolRouter(),
+        exemptions: new CodemodeExemptionTracker(),
+        ptyStepCache: cache,
+      });
+      cache.record("g2", { action: "send", profile: "gdb", state: "ready", output: "cached" });
+      const res = await handler(
+        {
+          toolName: "codemode",
+          toolCallId: "cm-clr",
+          input: { code: 'await tools.bash({ command: "echo hi" });' },
+        } as unknown as ToolCallEvent,
+        {
+          cwd: dir,
+          hasUI: false,
+          ui: { notify: () => undefined },
+          sessionManager: { getBranch: () => [] },
+        } as unknown as ExtensionContext,
+      );
+      expect(res).toBeUndefined();
+      expect(cache.tryShortCircuitRead("g2")).toBeNull();
+    } finally {
+      client.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

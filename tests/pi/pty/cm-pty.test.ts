@@ -20,6 +20,8 @@ import {
 import { PtySession } from "../../../src/pty/session/session.ts";
 import { resolveReadWaitOpts, resolveStepTimeoutMs } from "../../../src/pty/session/steps.ts";
 
+const HAS_R2 = Bun.which("r2") !== null;
+
 describe("REQ-TIME-003: cm_pty step timeout defaults & ceiling", () => {
   test("decouples daily 300s ceiling from optional eval cap and preserves profile/read defaults", () => {
     const prevMax = process.env.CM_PTY_MAX_TIMEOUT_MS;
@@ -147,6 +149,125 @@ describe("REQ-TIME-003: cm_pty step timeout defaults & ceiling", () => {
         const res = buildDaemonPayload({ action, id: "s1", lines: bad }, "/tmp");
         expect(res.ok, `${action} bad lines=${String(bad)}`).toBe(false);
       }
+    }
+  });
+
+  test("strips r2 -q/-Q/--quiet flags and opens live r2 -q session to ready prompt", async () => {
+    const r2Prof = resolveProfile("r2", [
+      "r2",
+      "-q",
+      "-qq",
+      "-Q",
+      "--quiet",
+      "-qA",
+      "-e",
+      "foo=bar",
+      "/bin/true",
+    ]);
+    expect(r2Prof.argv).not.toContain("-q");
+    expect(r2Prof.argv).not.toContain("-qq");
+    expect(r2Prof.argv).not.toContain("-Q");
+    expect(r2Prof.argv).not.toContain("--quiet");
+    expect(r2Prof.argv).toContain("-A");
+    expect(r2Prof.argv).toContain("scr.prompt=true");
+    expect(r2Prof.argv).toContain("-e");
+    expect(r2Prof.argv).toContain("foo=bar");
+    const passthrough = resolveProfile("r2", ["r2", "-e", "cmd.cproma=q", "--", "-q"]);
+    expect(passthrough.argv.slice(-2)).toEqual(["--", "-q"]);
+
+    if (!HAS_R2) return;
+    const tmpBase = process.env.TMPDIR ?? os.tmpdir();
+    const logDir = mkdtempSync(path.join(tmpBase, "cm-pty-r2-"));
+    const liveArgv = ["r2", "-q", "/bin/true"];
+    const session = new PtySession({
+      id: "r2live",
+      profile: resolveProfile("auto", liveArgv),
+      rawArgv: liveArgv,
+      cwd: logDir,
+      logDir,
+    });
+    try {
+      const open = await session.waitReady({ timeoutMs: 5000 });
+      expect(open.timedOut).toBe(false);
+      expect(open.state).toBe("ready");
+    } finally {
+      await session.close();
+      rmSync(logDir, { recursive: true, force: true });
+    }
+  });
+
+  test("treats empty expect/prompt as unset, detects file-backed python as raw, and handles stream echo + intermediate running state", async () => {
+    expect(resolveProfile("auto", ["python3", "server.py"]).name).toBe("raw");
+    expect(resolveProfile("auto", ["python3"]).name).toBe("python");
+    expect(resolveProfile("raw", ["sh"], { prompt: "" }).promptRegex).toBeNull();
+
+    const emptyExpectPayload = buildDaemonPayload(
+      { action: "send", id: "s1", command: "ls", expect: "" },
+      "/tmp",
+    );
+    expect(emptyExpectPayload.ok).toBe(true);
+    if (emptyExpectPayload.ok) expect(emptyExpectPayload.payload.expect).toBeUndefined();
+
+    const tmpBase = process.env.TMPDIR ?? os.tmpdir();
+    const logDir = mkdtempSync(path.join(tmpBase, "cm-pty-echo-"));
+    const fakeDbg = [
+      "python3",
+      "-u",
+      "-c",
+      [
+        "import sys, time",
+        "sys.stdout.write('<<P>> '); sys.stdout.flush()",
+        "for line in sys.stdin:",
+        "    if line.strip() == 'c':",
+        "        print('Continuing.', flush=True)",
+        "        time.sleep(0.08)",
+        "        print('Breakpoint 1', flush=True)",
+        "        sys.stdout.write('<<P>> '); sys.stdout.flush()",
+      ].join("\n"),
+    ];
+    const delayedArgv = [
+      "python3",
+      "-u",
+      "-c",
+      "import time; time.sleep(0.06); print('DELAYED_OK', flush=True); time.sleep(0.3)",
+    ];
+    const sDelayed = new PtySession({
+      id: "d1",
+      profile: resolveProfile("raw", delayedArgv),
+      rawArgv: delayedArgv,
+      cwd: logDir,
+      logDir,
+    });
+    const sDbg = new PtySession({
+      id: "g1",
+      profile: resolveProfile("raw", fakeDbg, { prompt: "<<P>>\\s*$" }),
+      rawArgv: fakeDbg,
+      cwd: logDir,
+      logDir,
+    });
+    try {
+      const waitEmpty = await sDelayed.waitReady({ expect: "", timeoutMs: 1500 });
+      expect(waitEmpty.output).toContain("DELAYED_OK");
+
+      const openDbg = await sDbg.waitReady({ timeoutMs: 3000 });
+      expect(openDbg.state).toBe("ready");
+
+      const mid = await sDbg.send("c", { expect: "^c|Continuing", timeoutMs: 1500 });
+      expect(mid.timedOut).toBe(false);
+      expect(mid.output).toContain("Continuing.");
+      expect(mid.state).toBe("running");
+
+      const settled = await sDbg.read({ timeoutMs: 1500 });
+      expect(settled.output).toContain("Breakpoint 1");
+      expect(settled.state).toBe("ready");
+
+      const idle = await sDbg.read({ timeoutMs: 200 });
+      expect(idle.state).toBe("ready");
+      expect(idle.output).toBe("");
+    } finally {
+      await sDelayed.close();
+      await sDbg.close();
+      rmSync(logDir, { recursive: true, force: true });
     }
   });
 });

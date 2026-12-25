@@ -293,8 +293,54 @@ describe("REQ-FIX-001: closed-lexeme shell/codemode autofixer & Layer-2 deferral
         "grep a b | head -1 && g++ a.cpp | head -5",
         "g++ a.cpp | head -5 || true",
         "set -e && g++ a.cpp | head -5",
+        "timeout 8 bash -c 'echo hi' | head -5",
+        "if true; then g++ a.cpp | head -5; fi",
+        "cat <<EOF\n$(id)\nEOF\n./bin | head",
       ]) {
         expect(checkSinglePipelineE106Scope(rejectE106, {}).admissible, rejectE106).toBe(false);
+      }
+
+      for (const admitScopeOnly of [
+        "python3 solve.py 2>&1 | grep -v '^--$' | head -60; xxd out.bin | head -20",
+        'grep -F -v "^--$" a.txt | head -5; python3 run.py | tail -1',
+      ]) {
+        expect(checkSinglePipelineE106Scope(admitScopeOnly, {}).admissible, admitScopeOnly).toBe(
+          true,
+        );
+        const noToolsRes = autofixShellCommand(admitScopeOnly, {
+          cwd: dir,
+          hookConfig: HOOK_CONFIG,
+          availableTools: createSetToolAvailability([]),
+          env: {},
+        });
+        expect(noToolsRes.ok, admitScopeOnly).toBe(true);
+        expect(noToolsRes.rewritten, admitScopeOnly).toBe(`set -o pipefail; ${admitScopeOnly}`);
+      }
+
+      for (const admitE106 of [
+        "python3 solve.py 2>&1 | rg -v '^--$' | head -60; xxd out.bin | head -20",
+        'rg -F -v "^--$" a.txt | head -5; python3 run.py | tail -1',
+        "python3 -c 'import sympy' 2>&1 | head -1; pip install sympy 2>&1 | tail -1",
+        "for i in 1 2; do timeout 5 ./bin | head -1 > /tmp/out$i; done; cat /tmp/out1",
+        "cat > brute.sh <<'EOF'\n#!/bin/bash\nout=$(curl -s http://127.0.0.1:9091)\nEOF\n./brute.sh | head -5",
+        "timeout 8 bash -c 'exec 3<>/dev/tcp/127.0.0.1/9999; cat <&3' > /tmp/p; python3 p.py | tail -1",
+      ]) {
+        const res = autofixShellCommand(admitE106, {
+          cwd: dir,
+          hookConfig: HOOK_CONFIG,
+          availableTools: TOOLS,
+          env: {},
+        });
+        expect(res.ok, admitE106).toBe(true);
+        expect(res.rewritten, admitE106).toBe(`set -o pipefail; ${admitE106}`);
+        const second = autofixShellCommand(res.rewritten, {
+          cwd: dir,
+          hookConfig: HOOK_CONFIG,
+          availableTools: TOOLS,
+          env: {},
+        });
+        expect(second.ok, `idempotent: ${admitE106}`).toBe(true);
+        expect(second.changed, `idempotent: ${admitE106}`).toBe(false);
       }
     });
   });

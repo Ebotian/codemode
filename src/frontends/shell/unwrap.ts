@@ -31,6 +31,7 @@ export interface InspectedCommand {
   readonly pipefailEnabled: boolean;
   readonly inPipelineWithTrailingPager: boolean;
   readonly followedByAnd: boolean;
+  readonly inLoop?: boolean;
   readonly span: SourceSpan;
 }
 
@@ -39,6 +40,7 @@ export interface InlineScript {
   readonly code: string;
   readonly span: SourceSpan;
   readonly cwd: string;
+  readonly inLoop?: boolean;
 }
 
 export interface UnwrapResult {
@@ -58,6 +60,7 @@ interface WalkState {
   cwdUncertain: boolean;
   pipefailEnabled: boolean;
   prevCwd: string | null;
+  loopDepth: number;
 }
 
 export function unwrapShellScript(
@@ -65,6 +68,7 @@ export function unwrapShellScript(
   initialCwd: string,
   sourceName = "bash",
   depth = 0,
+  initialInLoop = false,
 ): UnwrapResult {
   const parsed = parseShell(input, sourceName);
   const commands: InspectedCommand[] = [];
@@ -77,10 +81,17 @@ export function unwrapShellScript(
     cwdUncertain: false,
     pipefailEnabled: false,
     prevCwd: null,
+    loopDepth: initialInLoop ? 1 : 0,
   };
 
   const mergeNested = (nestedCmd: string): void => {
-    const nested = unwrapShellScript(nestedCmd, state.cwd, sourceName, depth + 1);
+    const nested = unwrapShellScript(
+      nestedCmd,
+      state.cwd,
+      sourceName,
+      depth + 1,
+      state.loopDepth > 0,
+    );
     commands.push(...nested.commands);
     inlineScripts.push(...nested.inlineScripts);
     issues.push(...nested.issues);
@@ -150,7 +161,13 @@ export function unwrapShellScript(
     if (JS_INTERPRETERS.has(commandName)) {
       const codeArg = extractInlineCodeFlag(args, ["-e", "--eval"]);
       if (codeArg !== null && codeArg.value.length > 0) {
-        inlineScripts.push({ lang: "ts", code: codeArg.value, span: codeArg.span, cwd: state.cwd });
+        inlineScripts.push({
+          lang: "ts",
+          code: codeArg.value,
+          span: codeArg.span,
+          cwd: state.cwd,
+          ...(state.loopDepth > 0 ? { inLoop: true } : {}),
+        });
       } else {
         const hd = findStdinHeredoc(node.redirects);
         if (hd !== null && hd.body.length > 0) {
@@ -159,6 +176,7 @@ export function unwrapShellScript(
             code: hd.body,
             span: hd.span ?? node.span,
             cwd: state.cwd,
+            ...(state.loopDepth > 0 ? { inLoop: true } : {}),
           });
         }
       }
@@ -170,6 +188,7 @@ export function unwrapShellScript(
           code: codeArg.value,
           span: codeArg.span,
           cwd: state.cwd,
+          ...(state.loopDepth > 0 ? { inLoop: true } : {}),
         });
       } else {
         const hd = findStdinHeredoc(node.redirects);
@@ -179,6 +198,7 @@ export function unwrapShellScript(
             code: hd.body,
             span: hd.span ?? node.span,
             cwd: state.cwd,
+            ...(state.loopDepth > 0 ? { inLoop: true } : {}),
           });
         }
       }
@@ -205,6 +225,7 @@ export function unwrapShellScript(
           pipefailEnabled: state.pipefailEnabled,
           inPipelineWithTrailingPager,
           followedByAnd,
+          ...(state.loopDepth > 0 ? { inLoop: true } : {}),
           span: node.span,
         });
       }
@@ -223,6 +244,7 @@ export function unwrapShellScript(
       pipefailEnabled: state.pipefailEnabled,
       inPipelineWithTrailingPager,
       followedByAnd,
+      ...(state.loopDepth > 0 ? { inLoop: true } : {}),
       span: node.span,
     });
 
@@ -262,10 +284,18 @@ export function unwrapShellScript(
         pipefailEnabled: state.pipefailEnabled,
         inPipelineWithTrailingPager: false,
         followedByAnd,
+        ...(state.loopDepth > 0 ? { inLoop: true } : {}),
         span: comp.span,
       });
     }
-    for (const child of comp.body) visitNode(child, false, false);
+    const isLoop =
+      comp.construct === "for" || comp.construct === "while" || comp.construct === "until";
+    if (isLoop) state.loopDepth++;
+    try {
+      for (const child of comp.body) visitNode(child, false, false);
+    } finally {
+      if (isLoop) state.loopDepth--;
+    }
   };
 
   const visitNode = (

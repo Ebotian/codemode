@@ -93,7 +93,9 @@ function appendStepOpts(
   params: CmPtyInput,
   opts: { readonly withExpect: boolean; readonly withFull: boolean },
 ): void {
-  if (opts.withExpect && params.expect !== undefined) req.expect = params.expect;
+  if (opts.withExpect && params.expect !== undefined && params.expect.length > 0) {
+    req.expect = params.expect;
+  }
   if (params.timeoutMs !== undefined) {
     req.timeoutMs = clampCmPtyTimeoutMs(params.timeoutMs);
   }
@@ -136,7 +138,7 @@ export function buildDaemonPayload(
           fix: "pass argv array e.g. ['gdb', './bin'] or ['python3']",
         };
       }
-      const route = checkPtyShouldUseBash([...params.argv]);
+      const route = checkPtyShouldUseBash([...params.argv], params.profile);
       if (route !== null) {
         return { ok: false, error: `${route.code}: ${route.reason}`, fix: route.fix };
       }
@@ -171,7 +173,7 @@ export function buildDaemonPayload(
       if (params.id !== undefined && params.id.length > 0) req.id = params.id;
       if (params.cols !== undefined) req.cols = params.cols;
       if (params.rows !== undefined) req.rows = params.rows;
-      if (params.prompt !== undefined) req.prompt = params.prompt;
+      if (params.prompt !== undefined && params.prompt.length > 0) req.prompt = params.prompt;
       if (params.withInit !== undefined) req.withInit = params.withInit;
       appendStepOpts(req, params, { withExpect: false, withFull: false });
       return { ok: true, payload: req };
@@ -340,7 +342,7 @@ function deriveStepDiagnostics(
   const exitCode = typeof body.exitCode === "number" ? body.exitCode : null;
 
   if (timedOut) {
-    if (stateStr === "ready" && params.expect !== undefined) {
+    if (stateStr === "ready" && params.expect !== undefined && params.expect.length > 0) {
       const caseMatch = testExpectCaseInsensitive(params.expect, outputStr);
       return {
         error: caseMatch
@@ -446,9 +448,11 @@ export async function executeCmPtyCore(
     );
   }
   if (params.action === "read" && typeof params.id === "string" && params.id.length > 0) {
+    const hasExplicitWait = params.timeoutMs !== undefined || params.idleMs !== undefined;
     const hit = cache.tryShortCircuitReadStructured(
       params.id,
       params.expect,
+      hasExplicitWait,
     ) as CmPtyStructured | null;
     if (hit !== null) {
       return { structured: hit, isError: false };

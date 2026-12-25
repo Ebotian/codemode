@@ -101,6 +101,7 @@ function evaluateCommandRaw(
   only: DiagnosticCode | undefined,
   sourceName: string,
   availableTools?: ToolAvailabilityOverride,
+  allowDynamicShell = false,
 ): readonly Diagnostic[] {
   const unwrapped = unwrapShellScript(command, cwd, sourceName);
   const diagnostics: Diagnostic[] = [];
@@ -142,6 +143,7 @@ function evaluateCommandRaw(
       sourceName: `${sourceName}:inline`,
       code: script.code,
       config,
+      ...(allowDynamicShell ? { allowDynamicShell: true } : {}),
       checkEmbeddedCommand: (embeddedCmd, _span) =>
         evaluateCommandRaw(
           embeddedCmd,
@@ -151,6 +153,7 @@ function evaluateCommandRaw(
           only,
           sourceName,
           availableTools,
+          allowDynamicShell,
         ),
     });
     for (const d of inlineDiags) {
@@ -244,6 +247,7 @@ export function evaluateCodemode(input: CodemodeEvalInput, config: CmConfig): Ve
         input.only,
         src,
         input.availableTools,
+        input.allowDynamicShell === true,
       );
       return diags.map((d) => ({
         ...d,

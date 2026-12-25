@@ -8,11 +8,14 @@ import {
   realpathSync,
 } from "node:fs";
 import path from "node:path";
-import type { ShellNode } from "../../frontends/shell/ast.ts";
+import type { Pipeline, ShellNode, SimpleCommand } from "../../frontends/shell/ast.ts";
 import { parseShell } from "../../frontends/shell/parser.ts";
+import { baseCmd, unwrapPrefixWrappers } from "../../frontends/shell/unwrap/wrappers.ts";
+import { isFalliblePipeProducer } from "../../rules/shell/hygiene.ts";
 import {
   checkGlobalPreconditions,
   DISALLOWED_E106_HEADS,
+  DISALLOWED_E106_SHELL_SUBPROCESSES,
   DISALLOWED_E106_WRAPPERS,
   isVirtualPath,
   PASS_THROUGH_E106_WRAPPERS,
@@ -214,51 +217,97 @@ export function checkAdmissibleW203(raw: string, opts: W203AdmitOptions): W203Ad
   return { admissible: false, reason: "command family not auto-rewritable" };
 }
 
-function collectSinglePipelineList(root: ShellNode | null): {
+interface E106CollectedItem {
+  readonly node: SimpleCommand | Pipeline;
+  readonly followedByAnd: boolean;
+}
+
+const E106_PAGER_COMMANDS = new Set(["head", "tail", "tee"]);
+const TIMEOUT_VALUE_FLAGS = new Set(["-k", "-s", "--signal", "--kill-after"]);
+
+function collectE106List(root: ShellNode | null): {
   readonly ok: boolean;
-  readonly items: readonly ShellNode[];
+  readonly items: readonly E106CollectedItem[];
   readonly reason?: string;
 } {
   if (root === null) return { ok: false, items: [], reason: "empty shell command" };
-  const items: ShellNode[] = [];
-  const walk = (node: ShellNode): string | null => {
+  const items: E106CollectedItem[] = [];
+  const walk = (node: ShellNode, followedByAnd: boolean): string | null => {
     if (node.kind === "list") {
       for (const item of node.items) {
         if (item.op === "&" || item.op === "||") {
           return `unsupported list operator '${item.op}' for E106 prefix`;
         }
-        const err = walk(item.node);
+        const childAnd = item.op !== undefined ? item.op === "&&" : followedByAnd;
+        const err = walk(item.node, childAnd);
         if (err !== null) return err;
       }
       return null;
     }
     if (node.kind === "simple" || node.kind === "pipeline") {
-      items.push(node);
+      items.push({ node, followedByAnd });
+      return null;
+    }
+    if (node.kind === "compound" && node.construct === "for") {
+      for (let idx = 0; idx < node.body.length; idx++) {
+        const child = node.body[idx];
+        if (child === undefined) continue;
+        const isLast = idx === node.body.length - 1;
+        const err = walk(child, isLast ? followedByAnd : false);
+        if (err !== null) return err;
+      }
       return null;
     }
     return "contains compound construct";
   };
-  const err = walk(root);
+  const err = walk(root, false);
   if (err !== null) return { ok: false, items: [], reason: err };
   return { ok: true, items };
 }
 
+function hasInlineShellCFlag(
+  words: readonly { readonly value: string }[],
+  cmdIdx: number,
+): boolean {
+  for (let k = cmdIdx + 1; k < words.length; k++) {
+    const w = words[k]?.value ?? "";
+    if (w === "--") break;
+    if (w === "-c" || (w.startsWith("-") && !w.startsWith("--") && w.includes("c"))) {
+      return true;
+    }
+    if (!w.startsWith("-")) break;
+  }
+  return false;
+}
+
+function isDisallowedSubshellHead(
+  raw: string,
+  base: string,
+  inPipeline: boolean,
+  words: readonly { readonly value: string }[],
+  cmdIdx: number,
+): boolean {
+  if (DISALLOWED_E106_HEADS.has(raw) || DISALLOWED_E106_HEADS.has(base)) return true;
+  if (DISALLOWED_E106_WRAPPERS.has(base)) return true;
+  if (DISALLOWED_E106_SHELL_SUBPROCESSES.has(base)) {
+    return inPipeline || !hasInlineShellCFlag(words, cmdIdx);
+  }
+  return false;
+}
+
 function hasDisallowedStageHead(
   words: readonly { readonly value: string; readonly canBeAssignment: boolean }[],
+  inPipeline: boolean,
 ): string | null {
   let i = 0;
   while (i < words.length && words[i]?.canBeAssignment === true) i++;
   const headRaw = words[i]?.value ?? "";
   if (headRaw.length === 0) return null;
   const headBase = path.posix.basename(headRaw);
-  if (DISALLOWED_E106_HEADS.has(headRaw) || DISALLOWED_E106_HEADS.has(headBase)) {
-    return headRaw;
-  }
-  if (DISALLOWED_E106_WRAPPERS.has(headBase)) {
+  if (isDisallowedSubshellHead(headRaw, headBase, inPipeline, words, i)) {
     return headRaw;
   }
   if (PASS_THROUGH_E106_WRAPPERS.has(headBase)) {
-    // Inspect wrapped command token after flags/duration/assignments
     let j = i + 1;
     while (j < words.length) {
       const w = words[j]?.value ?? "";
@@ -266,7 +315,11 @@ function hasDisallowedStageHead(
         j++;
         break;
       }
-      if (w.startsWith("-") || (headBase === "timeout" && /^\d+[smhd]?$/.test(w))) {
+      if (headBase === "timeout" && TIMEOUT_VALUE_FLAGS.has(w)) {
+        j += 2;
+        continue;
+      }
+      if (w.startsWith("-") || (headBase === "timeout" && /^\d+(?:\.\d+)?[smhd]?$/.test(w))) {
         j++;
         continue;
       }
@@ -278,15 +331,36 @@ function hasDisallowedStageHead(
     }
     const innerRaw = words[j]?.value ?? "";
     const innerBase = path.posix.basename(innerRaw);
-    if (
-      DISALLOWED_E106_HEADS.has(innerRaw) ||
-      DISALLOWED_E106_HEADS.has(innerBase) ||
-      DISALLOWED_E106_WRAPPERS.has(innerBase)
-    ) {
+    if (isDisallowedSubshellHead(innerRaw, innerBase, inPipeline, words, j)) {
       return `${headRaw} ${innerRaw}`;
     }
   }
   return null;
+}
+
+function isE106TriggeringPipeline(pipe: Pipeline): boolean {
+  const leafNames = pipe.commands.map((stage) => {
+    if (stage.kind !== "simple") return null;
+    const unwrapped = unwrapPrefixWrappers(stage.words);
+    return unwrapped[0] !== undefined ? baseCmd(unwrapped[0]) : null;
+  });
+  for (let i = 0; i < pipe.commands.length; i++) {
+    const stage = pipe.commands[i];
+    if (stage === undefined || stage.kind !== "simple") continue;
+    const hasTrailingPager = leafNames
+      .slice(i + 1)
+      .some((n) => n !== null && n !== undefined && E106_PAGER_COMMANDS.has(n));
+    if (!hasTrailingPager) continue;
+    const unwrapped = unwrapPrefixWrappers(stage.words);
+    const head = unwrapped[0];
+    if (head === undefined) continue;
+    const cmdName = baseCmd(head);
+    const argVals = unwrapped.slice(1).map((w) => w.value);
+    if (isFalliblePipeProducer(cmdName, head.value, argVals)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function checkSinglePipelineE106Scope(
@@ -303,14 +377,14 @@ export function checkSinglePipelineE106Scope(
   const globalErr = checkGlobalPreconditions(raw, parsed.issues.length, parsed.root);
   if (globalErr !== null) return { admissible: false, reason: globalErr };
 
-  const collected = collectSinglePipelineList(parsed.root);
+  const collected = collectE106List(parsed.root);
   if (!collected.ok) {
     return { admissible: false, reason: collected.reason ?? "inadmissible E106 list structure" };
   }
   let pipelineCount = 0;
   for (const item of collected.items) {
-    if (item.kind === "simple") {
-      const badHead = hasDisallowedStageHead(item.words);
+    if (item.node.kind === "simple") {
+      const badHead = hasDisallowedStageHead(item.node.words, false);
       if (badHead !== null) {
         return {
           admissible: false,
@@ -319,15 +393,18 @@ export function checkSinglePipelineE106Scope(
       }
       continue;
     }
-    if (item.kind !== "pipeline" || item.negated || item.commands.length < 2) {
+    if (item.node.negated || item.node.commands.length < 2) {
       return { admissible: false, reason: "not a standalone foreground non-negated pipeline" };
     }
+    if (item.followedByAnd && !isE106TriggeringPipeline(item.node)) {
+      return { admissible: false, reason: "non-E106 pipeline guards '&&' chain" };
+    }
     pipelineCount++;
-    for (const stage of item.commands) {
+    for (const stage of item.node.commands) {
       if (stage.kind !== "simple") {
         return { admissible: false, reason: "pipeline stage is not a simple command" };
       }
-      const badHead = hasDisallowedStageHead(stage.words);
+      const badHead = hasDisallowedStageHead(stage.words, true);
       if (badHead !== null) {
         return {
           admissible: false,
@@ -336,8 +413,8 @@ export function checkSinglePipelineE106Scope(
       }
     }
   }
-  if (pipelineCount !== 1) {
-    return { admissible: false, reason: "requires exactly one foreground non-negated pipeline" };
+  if (pipelineCount < 1) {
+    return { admissible: false, reason: "requires at least one foreground non-negated pipeline" };
   }
   return { admissible: true, replacement: `set -o pipefail; ${raw}` };
 }

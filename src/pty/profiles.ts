@@ -42,7 +42,87 @@ export interface ProfileResolveOptions {
 const GDB_SENTINEL = "<<CM_PTY_GDB>> ";
 const LLDB_SENTINEL = "<<CM_PTY_LLDB>> ";
 
-function detectAutoProfile(rawArgv: readonly string[]): ResolvedProfileName {
+const PYTHON_VALUE_FLAGS = new Set(["-W", "-X", "--check-hash-based-pycs"]);
+const R2_VALUE_FLAGS = new Set([
+  "-e",
+  "-c",
+  "-i",
+  "-s",
+  "-b",
+  "-a",
+  "-k",
+  "-p",
+  "-P",
+  "-m",
+  "-B",
+  "-F",
+  "-I",
+  "-l",
+  "-o",
+  "-H",
+]);
+
+function isInteractivePythonArgv(rawArgv: readonly string[]): boolean {
+  let sawInteractive = false;
+  for (let i = 1; i < rawArgv.length; i++) {
+    const tok = rawArgv[i] ?? "";
+    if (PYTHON_VALUE_FLAGS.has(tok)) {
+      i++;
+      continue;
+    }
+    if (
+      tok.startsWith("-W") ||
+      tok.startsWith("-X") ||
+      tok.startsWith("--check-hash-based-pycs=")
+    ) {
+      continue;
+    }
+    if (tok === "-m") {
+      return sawInteractive || rawArgv[i + 1] === "pdb";
+    }
+    if (tok === "-c" || tok === "--" || tok === "-") {
+      return sawInteractive;
+    }
+    if (tok.startsWith("-")) {
+      if (tok === "-i" || (/^-[A-Za-z]+$/.test(tok) && tok.includes("i"))) {
+        sawInteractive = true;
+      }
+      continue;
+    }
+    return sawInteractive;
+  }
+  return true;
+}
+
+function stripR2QuietFlags(rest: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const tok = rest[i] ?? "";
+    if (tok === "--") {
+      out.push(...rest.slice(i));
+      break;
+    }
+    if (R2_VALUE_FLAGS.has(tok)) {
+      out.push(tok);
+      if (i + 1 < rest.length) {
+        out.push(rest[++i] ?? "");
+      }
+      continue;
+    }
+    if (tok === "-q" || tok === "-qq" || tok === "-q0" || tok === "-Q" || tok === "--quiet") {
+      continue;
+    }
+    if (/^-[A-Za-z]+$/.test(tok) && (tok.includes("q") || tok.includes("Q"))) {
+      const stripped = tok.slice(1).replace(/[qQ]/g, "");
+      if (stripped.length > 0) out.push(`-${stripped}`);
+      continue;
+    }
+    out.push(tok);
+  }
+  return out;
+}
+
+export function detectAutoProfile(rawArgv: readonly string[]): ResolvedProfileName {
   const cmd = rawArgv[0] ?? "";
   const base = path.basename(cmd);
   if (TUI_BINARIES.has(base)) {
@@ -73,7 +153,7 @@ function detectAutoProfile(rawArgv: readonly string[]): ResolvedProfileName {
     return "r2";
   }
   if (base === "python" || base === "python3" || /^python3?\.\d+$/.test(base)) {
-    return "python";
+    return isInteractivePythonArgv(rawArgv) ? "python" : "raw";
   }
   if (base === "rr" && rawArgv[1] === "replay") {
     return "gdb";
@@ -94,7 +174,7 @@ export function resolveExpectRegex(
   profile: ResolvedProfile,
   expectPattern: string | undefined,
 ): RegExp | null {
-  if (expectPattern === undefined) return profile.promptRegex;
+  if (expectPattern === undefined || expectPattern.length === 0) return profile.promptRegex;
   const custom = buildCustomPromptRegex(expectPattern);
   const defaults = SENTINEL_DEFAULTS[profile.name];
   if (profile.promptRegex !== null && defaults?.some((sample) => custom.test(sample))) {
@@ -183,7 +263,10 @@ function resolveDirectProfile(
   const effective = requested === "auto" ? detectAutoProfile(rawArgv) : requested;
   const cmd = rawArgv[0] ?? "sh";
   const rest = rawArgv.slice(1);
-  const customPrompt = opts.prompt !== undefined ? buildCustomPromptRegex(opts.prompt) : null;
+  const customPrompt =
+    opts.prompt !== undefined && opts.prompt.length > 0
+      ? buildCustomPromptRegex(opts.prompt)
+      : null;
   const withInit = opts.withInit === true;
 
   if (effective === "gdb") {
@@ -349,7 +432,18 @@ function resolveDirectProfile(
   if (effective === "r2") {
     return {
       name: "r2",
-      argv: [cmd, "-e", "scr.color=0", "-e", "scr.interactive=false", ...rest],
+      argv: [
+        cmd,
+        "-e",
+        "scr.color=0",
+        "-e",
+        "scr.interactive=false",
+        "-e",
+        "scr.prompt=true",
+        "-e",
+        "cfg.fortunes=false",
+        ...stripR2QuietFlags(rest),
+      ],
       env: { TERM: "dumb", NO_COLOR: "1" },
       promptRegex: customPrompt ?? /\[0x[0-9a-fA-F]+\]>\s*$/,
       defaultOpenTimeoutMs: 8000,

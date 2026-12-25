@@ -7,6 +7,7 @@ import type {
 import {
   checkBashShouldUsePty,
   formatRouteJsonl,
+  type PtyStepCache,
   type SessionToolRouter,
 } from "../router/router.ts";
 import { type CmPiClient, type PiHookRewrite, reconstructRewriteFromFixes } from "./client.ts";
@@ -138,10 +139,11 @@ export interface GateHandlerDeps {
   readonly policyCtrl: PolicyController;
   readonly router: SessionToolRouter;
   readonly exemptions: CodemodeExemptionTracker;
+  readonly ptyStepCache?: PtyStepCache;
 }
 
 export function createGateToolCallHandler(deps: GateHandlerDeps) {
-  const { pi, client, policyCtrl, router, exemptions } = deps;
+  const { pi, client, policyCtrl, router, exemptions, ptyStepCache } = deps;
 
   return async (event: ToolCallEvent, ctx: ExtensionContext) => {
     const toolName = event.toolName;
@@ -151,6 +153,7 @@ export function createGateToolCallHandler(deps: GateHandlerDeps) {
       }
       return undefined;
     }
+    ptyStepCache?.clear();
     if (
       toolName !== "codemode" &&
       toolName !== "bash" &&

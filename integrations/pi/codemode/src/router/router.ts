@@ -42,28 +42,37 @@ const INTERACTIVE_TUIS = new Set(
 );
 
 const INTERACTIVE_DEBUGGERS = new Set(["gdb", "lldb", "pdb", "pwndbg", "gef"]);
+const PTY_SPAWN_RE = /\b(?:pty\.openpty|pty\.spawn|pexpect\.spawn)\b/;
+const PROMPT_DRIVEN_PROFILES = new Set(["gdb", "lldb", "pwndbg", "gef", "r2", "python"]);
+
+function isPythonBin(lower: string): boolean {
+  return lower === "python" || lower === "python3" || /^python3?\.\d+$/.test(lower);
+}
 
 export function checkBashShouldUsePty(command: string): RouteDecision | null {
   const trimmed = command.trim();
   if (!trimmed) return null;
 
-  if (
-    /\b(?:pty\.openpty|pty\.spawn|pexpect\.spawn)\b/.test(trimmed) &&
-    !/\bpytest\b/.test(trimmed)
-  ) {
-    return {
-      blocked: true,
-      code: "ROUTE_PTY",
-      reason:
-        "use tools.cm_pty instead of ad-hoc pty/pexpect scripts in bash for interactive sessions",
-      fix: "const r = await tools.cm_pty({ action: 'open', id: 'sess', profile: 'raw', argv: ['sh'] }); return r.output;",
-    };
-  }
-
   for (const seg of splitTopLevelShellSegments(trimmed)) {
     const { tokens, hasFeed } = seg;
     const cmd = path.posix.basename(tokens[0] ?? "");
     const lower = cmd.toLowerCase();
+
+    if (
+      (isPythonBin(lower) ||
+        ((lower === "bash" || lower === "sh") && /\bpython3?\b/.test(seg.raw))) &&
+      !/\bpytest\b/.test(seg.raw) &&
+      (PTY_SPAWN_RE.test(seg.raw) ||
+        (seg.heredocBody !== undefined && PTY_SPAWN_RE.test(seg.heredocBody)))
+    ) {
+      return {
+        blocked: true,
+        code: "ROUTE_PTY",
+        reason:
+          "use tools.cm_pty instead of ad-hoc pty/pexpect scripts in bash for interactive sessions",
+        fix: "const r = await tools.cm_pty({ action: 'open', id: 'sess', profile: 'raw', argv: ['sh'] }); return r.output;",
+      };
+    }
 
     if (INTERACTIVE_TUIS.has(lower)) {
       if (hasInfoOrBatchTuiFlag(lower, tokens)) {
@@ -135,7 +144,10 @@ export function checkBashShouldUsePty(command: string): RouteDecision | null {
   return null;
 }
 
-export function checkPtyShouldUseBash(rawArgv: string[]): RouteDecision | null {
+export function checkPtyShouldUseBash(
+  rawArgv: string[],
+  requestedProfile?: string,
+): RouteDecision | null {
   const argv = unwrapContainerExec(rawArgv);
   if (argv.length === 0) return null;
 
@@ -178,11 +190,16 @@ export function checkPtyShouldUseBash(rawArgv: string[]): RouteDecision | null {
       const prev = argv[idx] ?? "";
       return prev !== "-m";
     });
-    if (!hasInteractiveFlag && !isPdbModule && (hasEvalFlag || hasScriptPositional)) {
+    if (
+      requestedProfile !== "raw" &&
+      !hasInteractiveFlag &&
+      !isPdbModule &&
+      (hasEvalFlag || hasScriptPositional)
+    ) {
       return {
         blocked: true,
         code: "ROUTE_BASH",
-        reason: `run file-backed or -c/-e ${cmd} script via tools.bash; reserve cm_pty python profile for bare interactive REPL or pdb`,
+        reason: `run file-backed or -c/-e ${cmd} script via tools.bash; reserve cm_pty python profile for bare interactive REPL or pdb (or pass profile: 'raw' for a persistent interactive/server process)`,
         fix: `const r = await tools.bash({ command: ${JSON.stringify(formatShellCommand(argv))} }); return r.output;`,
       };
     }
@@ -309,9 +326,17 @@ export class PtyStepCache {
     return /^(?:\(gdb\)|\(lldb\)|\(pdb\)|>>>|\.\.\.|sqlite>|pwndbg>|gef>|[$#>])$/i.test(trimmed);
   }
 
-  tryShortCircuitRead(id: string, expect?: string): PtyStepSnapshot | null {
+  tryShortCircuitRead(
+    id: string,
+    expect?: string,
+    hasExplicitWait = false,
+  ): PtyStepSnapshot | null {
+    if (hasExplicitWait) return null;
     const cached = this.lastById.get(id);
     if (cached === undefined) return null;
+    if (cached.profile === undefined || !PROMPT_DRIVEN_PROFILES.has(cached.profile)) {
+      return null;
+    }
     const hasExpect = typeof expect === "string" && expect.length > 0;
     const condA = hasExpect && cached.output.includes(expect);
     const condB = cached.state === "ready" && (!hasExpect || this.isPromptExpect(expect));
@@ -322,8 +347,12 @@ export class PtyStepCache {
     return cached;
   }
 
-  tryShortCircuitReadStructured(id: string, expect?: string): Record<string, unknown> | null {
-    const hit = this.tryShortCircuitRead(id, expect);
+  tryShortCircuitReadStructured(
+    id: string,
+    expect?: string,
+    hasExplicitWait = false,
+  ): Record<string, unknown> | null {
+    const hit = this.tryShortCircuitRead(id, expect, hasExplicitWait);
     return hit === null ? null : buildShortCircuitReadStructured(id, hit);
   }
 
@@ -336,7 +365,7 @@ export class PtyStepCache {
       this.clear(params.all === true ? undefined : params.id);
       return;
     }
-    if (action === "read" && typeof params.id === "string") {
+    if ((action === "read" || action === "interrupt") && typeof params.id === "string") {
       this.clear(params.id);
       return;
     }

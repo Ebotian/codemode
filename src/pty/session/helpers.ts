@@ -19,6 +19,7 @@ import { compilePromptRegex } from "./io.ts";
 export interface WaitDeltaOptions {
   readonly promptRegex: RegExp | null;
   readonly fallbackPromptRegex?: RegExp | null;
+  readonly stripEcho?: string;
   readonly timeoutMs: number;
   readonly idleMs: number;
   readonly requireInitialByte: boolean;
@@ -43,10 +44,17 @@ export interface StreamWaitSource {
   readonly removeWaiter: (fn: () => void) => void;
 }
 
-export function isPromptMatched(slice: string, promptRegex: RegExp | null): boolean {
+export function isPromptMatched(
+  slice: string,
+  promptRegex: RegExp | null,
+  stripEcho?: string,
+): boolean {
   if (promptRegex === null) return false;
   const tail = slice.length > 4096 ? slice.slice(-4096) : slice;
-  const clean = sanitizeStreamText(tail);
+  const clean =
+    stripEcho !== undefined && slice.length <= 4096
+      ? sanitizeStreamText(tail, { stripEcho })
+      : sanitizeStreamText(tail);
   const re =
     promptRegex.global || promptRegex.sticky ? compilePromptRegex(promptRegex) : promptRegex;
   return re?.test(clean) === true;
@@ -160,11 +168,11 @@ export function waitForStreamDelta(
         }
         return;
       }
-      if (compiledPrompt !== null && isPromptMatched(slice, compiledPrompt)) {
+      if (compiledPrompt !== null && isPromptMatched(slice, compiledPrompt, opts.stripEcho)) {
         finish(false);
         return;
       }
-      if (compiledFallback !== null && isPromptMatched(slice, compiledFallback)) {
+      if (compiledFallback !== null && isPromptMatched(slice, compiledFallback, opts.stripEcho)) {
         armIdleTimer(Math.min(idleDelayMs, fallbackSettleMs), true);
         return;
       }
@@ -189,6 +197,7 @@ export function waitForProfileDelta(
   opts: {
     readonly expect?: string;
     readonly promptOverride?: RegExp | null;
+    readonly stripEcho?: string;
     readonly timeoutMs: number;
     readonly idleMs: number;
     readonly requireInitialByte: boolean;
@@ -196,17 +205,20 @@ export function waitForProfileDelta(
     readonly noOpSilenceMs?: number;
   },
 ): Promise<WaitDeltaResult> {
+  const effectiveExpect =
+    opts.expect !== undefined && opts.expect.length > 0 ? opts.expect : undefined;
   const promptRegex =
     opts.promptOverride !== undefined
       ? opts.promptOverride
-      : resolveExpectRegex(profile, opts.expect);
-  const fallbackPromptRegex = opts.expect !== undefined ? profile.promptRegex : null;
+      : resolveExpectRegex(profile, effectiveExpect);
+  const fallbackPromptRegex = effectiveExpect !== undefined ? profile.promptRegex : null;
   return waitForStreamDelta(src, startCursor, {
     promptRegex,
     fallbackPromptRegex,
     timeoutMs: opts.timeoutMs,
     idleMs: opts.idleMs,
     requireInitialByte: opts.requireInitialByte,
+    ...(opts.stripEcho !== undefined ? { stripEcho: opts.stripEcho } : {}),
     ...(opts.isActionDriven !== undefined ? { isActionDriven: opts.isActionDriven } : {}),
     ...(opts.noOpSilenceMs !== undefined ? { noOpSilenceMs: opts.noOpSilenceMs } : {}),
   });
@@ -309,6 +321,7 @@ export function executeStreamDeltaStep(params: {
   readonly stripEcho?: string;
   readonly promptRegex: RegExp | null;
   readonly full: boolean;
+  readonly prevState?: SessionState;
   readonly stripLinePatterns?: readonly RegExp[];
 }): {
   readonly lines: readonly string[];
@@ -340,7 +353,7 @@ export function executeStreamDeltaStep(params: {
     params.writeLog(`${collapsed.join("\n")}\n`);
   }
 
-  const promptReady = isPromptMatched(params.rawSlice, params.promptRegex);
+  const promptReady = isPromptMatched(params.rawSlice, params.promptRegex, params.stripEcho);
   let nextState: SessionState;
   if (params.exitCode !== null || params.ptyEof) {
     nextState = "exited";
@@ -348,8 +361,8 @@ export function executeStreamDeltaStep(params: {
     nextState = "alt-screen";
   } else if (promptReady) {
     nextState = "ready";
-  } else if (params.timedOut) {
-    nextState = "running";
+  } else if (params.timedOut || params.promptRegex !== null) {
+    nextState = params.prevState === "ready" && params.rawSlice.length === 0 ? "ready" : "running";
   } else {
     nextState = "ready";
   }

@@ -22,13 +22,17 @@ export function resolveStepTimeoutMs(requested: number | undefined, fallbackMs: 
   return clampStepTimeoutMs(requested, Math.min(fallbackMs, DEFAULT_STEP_TIMEOUT_MS));
 }
 
+export function hasNonEmptyExpect(expect?: string): boolean {
+  return expect !== undefined && expect.length > 0;
+}
+
 export function resolveReadWaitOpts(
   opts: StepExecOptions,
   idleSettleMs: number,
 ): { readonly waitMs: number; readonly idleMs: number } {
   const waitMs = clampStepTimeoutMs(
     opts.timeoutMs,
-    opts.expect !== undefined ? DEFAULT_STEP_TIMEOUT_MS : 300,
+    hasNonEmptyExpect(opts.expect) ? DEFAULT_STEP_TIMEOUT_MS : 300,
   );
   return { waitMs, idleMs: opts.idleMs ?? Math.min(idleSettleMs, waitMs) };
 }
@@ -90,6 +94,7 @@ export function runStreamDeltaAndMutate(
     logLines: env.logLines,
     writeLog: env.writeLog,
     promptRegex: env.promptRegex,
+    prevState: env.mutable.state,
     full: opts.full,
     ...(opts.stripEcho !== undefined ? { stripEcho: opts.stripEcho } : {}),
     ...(opts.stripLinePatterns !== undefined ? { stripLinePatterns: opts.stripLinePatterns } : {}),
